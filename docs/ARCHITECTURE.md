@@ -1,12 +1,12 @@
 # Proposed architecture
 
-Status: planning recommendation. Validate each component on the target Mac before committing.
+Status: Phase 1 detection path verified on the target Mac. Downstream components remain proposed.
 
 ## Stack
 
-- Python 3.13 (native installation observed) with uv-managed project .venv, pinned tested dependencies. Consider Python 3.12 if the required wheels or checkpoints fail.
+- Native Python 3.13.5 with uv-managed project .venv, verified PyTorch 2.16.0, OpenCV 5.1.0, Ultralytics 8.4.254 and the pretrained soccer checkpoint. See README for tested direct dependency versions.
 - OpenCV for frame decoding, cropping and homography; PyTorch + Ultralytics for local pretrained soccer detections on MPS or CPU.
-- Supervision for common detection representation and annotation; a ByteTrack-compatible tracker for sequential association. Confirm tracker API at the pinned package version.
+- Current detector uses native Ultralytics Results and OpenCV to save annotated MP4 and a frame-level CSV plus metrics JSON. Supervision and ByteTrack-compatible sequential association are proposed for the next phase; confirm tracker API when selected.
 - NumPy/pandas for transforms and quality checks, SQLite + SQL for durable analysis, scikit-learn only if simple team-clustering is needed.
 - Local review page (candidate: Streamlit if needed and compatible) and a generated HTML report with plotted pitch and video timestamps; start with a CLI and annotated video. No server or database service is needed initially.
 
@@ -70,7 +70,7 @@ Use foreign keys, transactions, and indexes on frame/time and track keys. Use nu
 
 Stream batches of one frame initially (float32). Save compact structured detections keyed by media hash, sampling, model hash, version and inference configuration. Downstream cache keys incorporate their input artifact IDs and stage settings. Stage output commits only on successful completion; a repeated run with identical keys reuses verified results. Never cache decoded frames wholesale. Persist calibration and team-label parameters independently, so changing a metric or report avoids re-inference.
 
-Start at 640 input resolution, compare 1280 if small people are missed, preserving aspect ratio. Process source-rate frames for the brief test when practical; benchmark a 5–10 FPS sample for scaling while evaluating association loss. Record device, input size, processed FPS, end-to-end time, peak memory and quality. A 90-minute match sampled at 5 FPS contains 27,000 frames; e.g. 5 processed FPS implies about 90 minutes of inference before decoding and other stages. This is an illustrative calculation, not a benchmark.
+Phase 1 verified MPS FP32 at inference size 1280 and stride 3, sampling 29.97 FPS video at 9.99 FPS. 100 frames took 15.82 seconds in prediction (6.32 FPS) and 17.49 seconds in decode/predict/render/encode (5.72 FPS). A 90-minute clip at the same stride would require approximately 53,946 sampled frames and ~157 minutes of processing at measured throughput. This is an extrapolation from a short clip. CPU comparison, video domain shift, confidence threshold and resolution tuning, sustained throughput and tracking are unverified. The CSV uses coordinates in the resized output image and source-frame based timestamps, as recorded in the metrics JSON. The structured detection file is available for later stages; no cache reuse implementation is claimed yet.
 
 ## Quality gates
 
