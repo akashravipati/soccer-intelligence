@@ -1,12 +1,12 @@
 # Proposed architecture
 
-Status: Phase 1 detection path verified on the target Mac. Downstream components remain proposed.
+Status: Phase 1 detection path verified on the target Mac. Phase 2 cached-detection ByteTrack path verified on the target Mac, with native CPU association and lap 0.5.14. Downstream components remain proposed.
 
 ## Stack
 
 - Native Python 3.13.5 with uv-managed project .venv, verified PyTorch 2.16.0, OpenCV 5.1.0, Ultralytics 8.4.254 and the pretrained soccer checkpoint. See README for tested direct dependency versions.
 - OpenCV for frame decoding, cropping and homography; PyTorch + Ultralytics for local pretrained soccer detections on MPS or CPU.
-- Current detector uses native Ultralytics Results and OpenCV to save annotated MP4 and a frame-level CSV plus metrics JSON. Supervision and ByteTrack-compatible sequential association are proposed for the next phase; confirm tracker API when selected.
+- Current detector uses native Ultralytics Results and OpenCV to save annotated MP4 and a frame-level CSV plus metrics JSON. Phase 2 uses the installed Ultralytics BYTETracker directly on NumPy-backed cached boxes, with lap for assignment. This avoids adding Supervision or re-running MPS inference.
 - NumPy/pandas for transforms and quality checks, SQLite + SQL for durable analysis, scikit-learn only if simple team-clustering is needed.
 - Local review page (candidate: Streamlit if needed and compatible) and a generated HTML report with plotted pitch and video timestamps; start with a CLI and annotated video. No server or database service is needed initially.
 
@@ -70,7 +70,7 @@ Use foreign keys, transactions, and indexes on frame/time and track keys. Use nu
 
 Stream batches of one frame initially (float32). Save compact structured detections keyed by media hash, sampling, model hash, version and inference configuration. Downstream cache keys incorporate their input artifact IDs and stage settings. Stage output commits only on successful completion; a repeated run with identical keys reuses verified results. Never cache decoded frames wholesale. Persist calibration and team-label parameters independently, so changing a metric or report avoids re-inference.
 
-Phase 1 verified MPS FP32 at inference size 1280 and stride 3, sampling 29.97 FPS video at 9.99 FPS. 100 frames took 15.82 seconds in prediction (6.32 FPS) and 17.49 seconds in decode/predict/render/encode (5.72 FPS). A 90-minute clip at the same stride would require approximately 53,946 sampled frames and ~157 minutes of processing at measured throughput. This is an extrapolation from a short clip. CPU comparison, video domain shift, confidence threshold and resolution tuning, sustained throughput and tracking are unverified. The CSV uses coordinates in the resized output image and source-frame based timestamps, as recorded in the metrics JSON. The structured detection file is available for later stages; no cache reuse implementation is claimed yet.
+Phase 1 verified MPS FP32 at inference size 1280 and stride 3, sampling 29.97 FPS video at 9.99 FPS. 100 frames took 15.82 seconds in prediction (6.32 FPS) and 17.49 seconds in decode/predict/render/encode (5.72 FPS). A 90-minute clip at the same stride would require approximately 53,946 sampled frames and ~157 minutes of processing at measured throughput. This is an extrapolation from a short clip. CPU comparison, video domain shift, confidence threshold and resolution tuning, sustained throughput and labeled tracking accuracy are unverified. The CSV uses coordinates in the resized output image and source-frame based timestamps, as recorded in the metrics JSON. Phase 2 now validates and reuses the existing detection cache, with source/weight hashes, sample stride and frame/timestamp alignment checked before tracking. ByteTrack runs separately on CPU; its output retains the source detection row and both measured and estimated track boxes. Raw and persistence-filtered overlays share the same associations. Track gaps indicate unobserved samples; identity switches require manually verified trajectories or ground truth. The 100-frame Phase 2 run produced 1,089 matched rows across 24 IDs in 0.059 s association time (0.37% of Phase 1 prediction time). Separate two-video rendering took 2.35 s. All outputs and source provenance were checked. Raw baseline and retrospective three-observation overlay are preserved; the filter removed three matched rows but retained persistent grass/goal errors. No general-purpose cache system is implemented yet.
 
 ## Quality gates
 

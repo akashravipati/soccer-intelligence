@@ -2,7 +2,7 @@
 
 ## Phase 0 gate — initialization
 
-Research and documentation complete. The owner initialized and pushed local Git, and approved Phase 1 on 2026-12-23. See [progress tracker](PROGRESS_TRACKER.md) for current verification and blockers. Phase 1 detection smoke test completed on 2026-12-23, verified through its output files and visual review. The planned matched CPU comparison is deferred because the sandbox prevents PyTorch import and the successful MPS baseline meets the current smoke-test goal. Phase 2 awaits explicit owner approval.
+Research and documentation complete. The owner initialized and pushed local Git, and approved Phase 1 on 2026-12-23. See [progress tracker](PROGRESS_TRACKER.md) for current verification and blockers. Phase 1 detection smoke test completed on 2026-12-23, verified through its output files and visual review. The planned matched CPU comparison is deferred because the sandbox prevents PyTorch import and the successful MPS baseline meets the current smoke-test goal. Phase 2 completed on 2026-12-23 using the verified Phase 1 cache; baseline frozen after evaluation. The owner considers the results sufficient to continue, with formal labeled tracking evaluation deferred to longer and more representative footage. Team classification/pitch mapping remain deferred; Phase 3 awaits approval.
 
 ## Winter break MVP — 15 hours of owner active time
 
@@ -11,7 +11,7 @@ Assistant implementation and unattended compute can run asynchronously. Budget c
 | Phase | Hours | Deliverable and gate |
 |---|---:|---|
 | 1. Environment and smoke test (complete) | 2 | Verified isolated environment, rights-cleared clip, checkpoint, 10-second MPS run, FPS/memory, annotated video, structured data and owner visual review. CPU comparison deferred. |
-| 2. Tracking and quality | 3 | Persist detections, track one continuous clip, annotate video, score 10 sampled frames and follow five visible players. Add team colors if distinct. Retain a usable detection-only overlay if associations fail. |
+| 2. Tracking and quality (complete, baseline) | 3 | Verified ByteTrack on same 10 seconds, 24 IDs, 1,089 matched observations, raw/filtered overlays and continuity summaries. Owner reviewed playback. Formal labeled evaluation, longer/challenging footage and team classification deferred. |
 | 3. Data pipeline and pitch | 3 | Create SQLite schema, import clip frames/detections/tracks and reference sample if needed, verify counts, keys and timestamps; try fixed-view homography and measure holdout error. Owner writes an ETL check and SQL join. |
 | 4. Tactical metric | 3 | Owner defines comparable episodes, manually tags phase/context, writes CTE/window-function query to compute team width or agreed alternative. Validate against hand-reviewed frames/reference data; produce plot and timestamped examples. |
 | 5. Demo and validation | 3 | Local playback and report with one quantified observation, coverage, limitations and at least three reviewed episodes where available; check evidence seeks and rerun from cache. Owner rehearses a brief coaching walkthrough. |
