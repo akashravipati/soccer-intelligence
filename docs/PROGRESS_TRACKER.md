@@ -4,7 +4,7 @@ Last updated 2026-12-23.
 
 ## Current phase
 
-Phase 2 — baseline tracking experiment and evaluation complete. Phase 1 commit `32f1a11` was owner-reported pushed and matched locally recorded origin/main at the start of Phase 2. The owner successfully executed native ByteTrack in the normal Terminal; both videos, tracking records, summaries and provenance independently verified. Owner found the results promising for further development. Formal labeled evaluation and tuning are deferred. Phase 3 awaits explicit owner approval.
+Phase 4.5B — owner completed nine native motion-only configurations and D on the native MPS path using SoccerNet OSNet embeddings. C and D have promising but mixed short-window continuity results; B remains the tuned ByteTrack control. The owner completed the short appearance/proximity sweep. A conservative offline stitch pilot over D-p10-a80 is implemented and run; appearance decision-influence instrumentation remains unimplemented. Full-length replays and formal IDF1/HOTA/IDSW await later approval and reference annotations. Tactical analytics remain postponed.
 
 | Phase 0 task | Status | Evidence |
 |---|---|---|
@@ -251,3 +251,311 @@ git diff --cached --stat
 git commit -m "Complete Phase 2 ByteTrack baseline and evaluation"
 git push origin main
 ```
+
+## Phase 2 compatibility maintenance — new match footage (2026-12-23)
+
+The owner provided new soccer footage with consistent team uniforms and generated a detection cache at `outputs/phase1-match/`. Local main tracks the locally recorded origin/main at `1d0ac55` (Phase 2 ByteTrack). New footage rights for redistribution remain unverified.
+
+| Recorded input/output | Original cache | New match cache |
+|---|---:|---:|
+| Source resolution | 3840 × 2160 | 2080 × 1090 |
+| Source FPS | 29.97003 | 34.14146 |
+| Sample stride | 3 | 3 |
+| Sampled FPS | 9.99001 | 11.38049 |
+| Source frames decoded | 300 | 342 |
+| Source duration (s) | 10.01000 | 10.01714 |
+| Processed / verified frames | 100 / 100 | 114 / 114 |
+| Output resolution | 1920 × 1080 | 1920 × 1006 |
+| Detection rows | 1,324 | 2,170 |
+| Eligible human-role rows | 1,312 | 1,931 |
+
+Root cause: the old loader required both processed and verified frame counts to equal 100. The new clip has 114 of each due to its source FPS; its duration remains within the old 0.01-second tolerance and all other original settings match. The new CSV contains 1,620 player, 300 referee, 11 goalkeeper and 239 ball rows across all 114 frames. These are predicted box counts, not role accuracy.
+
+Fixed `scripts/track_clip.py`: derive clip-specific timing/shape from recorded metadata and validate internally consistent frame counts, positive dimensions/FPS/stride/durations, decoded-source and output sampling relationships, supported timestamp method, recorded requested/actual device consistency, source/checkpoint SHA-256, required CSV fields, row timestamps/class IDs/confidence/box bounds, and class totals. Rendering checks recorded source resolution and FPS, decodes the recorded source segment, samples the correct frames, renders at the recorded output size/FPS, and verifies frame counts and dimensions. Empty valid detections/tracks can produce empty CSVs, null track-length summaries and unannotated review videos. Tracker settings and original temporal filter preserved.
+
+Verified: both real caches load successfully with matching hashes and counts. Simulated associations and actual OpenCV rendering/readback exercised every sampled frame for both clips in temporary ignored output folders (100 and 114 frames respectively, expected resolutions/FPS). Five regression tests passed covering different device/settings/stride/duration, empty detections, invalid metadata, invalid row data, and inconsistent counts. Syntax and CLI checks passed. Native ByteTrack execution of the new clip subsequently succeeded in the owner's Terminal; its cache was independently validated during Phase 3A. No YOLO rerun or baseline output changes. This is compatibility maintenance within Phase 2, not Phase 3.
+
+Use the existing lap 0.5.14 environment in the normal Terminal:
+
+```bash
+.venv/bin/python -u scripts/track_clip.py --phase1-dir outputs/phase1-match --output-dir outputs/phase2-match
+```
+
+The new output directory was checked to be available. Prior outputs are never overwritten by the runner.
+
+Detector review: `detect_clip.py` already derives source dimensions/FPS, uses configurable duration, target sample FPS, inference size and confidence, and validates encoded output against actual processed frames. No fixed frame-count check. Remaining deliberate constraints/defaults are 1920-pixel output long-edge cap, FP32, 0.7 NMS IoU, CPU/MPS device choices, frame-index/FPS timestamps (approximate for VFR), and a clip starting at frame zero with integer stride. No detector changes were made during compatibility maintenance. Phase 3A subsequently approved.
+
+
+## Phase 3A — team classification (verified 2026-12-23)
+
+### Baseline and provenance
+
+Owner reports newer footage has consistent uniforms and more representative movement, promising player/referee detection, and frequent tracking ID changes. These are qualitative observations. The new tracked clip has 114 sampled frames (10.017 s at 11.3805 FPS), 1,679 human-role track observations across 40 emitted IDs, 14 IDs with within-ID gaps, 29 gap intervals, 56 missing samples inside ID spans and 11 IDs with multiple predicted roles. These are descriptive tracking observations rather than measured identity switches. Raw detection/track caches and source/checkpoint hashes were verified; each tracking row was reconciled with its Phase 1 detection row. Phase 1 match contains 2,170 detections. No YOLO or ByteTrack run was repeated. Rights of the supplied footage for redistribution remain unverified.
+
+| Task | Status |
+|---|---|
+| Validate and reuse new caches | Complete; checked hashes, keys, frame and detection-row correspondence |
+| Investigate color features and fit one K-means model | Complete (136 accepted calibration crops over 72 frames, 18 IDs) |
+| Individual predictions and causal voting | Complete; all 1,679 rows exported, independent vote reconstruction verified |
+| Render annotated video and visualizations | Complete; 114 output frames decoded, crop montage and feature plot inspected |
+| Evaluate consistency and review representative frames | Complete; quantitative descriptive metrics and qualitative findings below |
+| Labeled classification accuracy or identity-switch evaluation | Deferred; no verified team/player annotations |
+| Pitch mapping | Awaiting separate approval |
+
+### Method and color representation
+
+OpenCV 5.1.0 and NumPy 2.5.5 already support the needed CPU processing. RGB is simple and interpretable but channels covary with exposure. HSV separates hue/saturation/value; reds can cross the hue wrap and hue becomes unstable for dark or near-neutral navy/white pixels. LAB separates lightness L* from opponent color axes a*/b*, yielding a useful approximately perceptual Euclidean feature space. Use median masked float LAB with weights [0.35, 1, 1], reducing the effect of shade/exposure without discarding lightness. The observed dark cluster has low chroma; the red cluster has large positive a* and b*. HSV is still used to mask grass. No alternative color-model refits or accuracy claims.
+
+Use measured detector boxes from the tracking rows, central horizontal 25–75% and vertical 18–48% of the box (upper torso). This avoids most head/arms/shorts; exclude green/olive HSV pixels (OpenCV hue 25–90, saturation >=60) and high-confidence overlapping human boxes. Ignore near-duplicates with IoU >=0.65 while flagging overlap with a detector-labeled official/keeper. Abstain for very small, edge-truncated or heavily overlapping crops and crops with fewer than 20 retained pixels or 30% clean coverage. Skin/white numbers, grass and interacting players can still contaminate samples.
+
+Calibration uses player-only IDs with at least three observations and no referee/goalkeeper observations anywhere in the calibration clip, quality OK, >=40% clean pixels, score >=0.65, at least eight sampled frames between fit samples within an ID. All fit samples feed one K=2 OpenCV K-means fit (fixed seed, 10 initialization attempts selecting one final model). Centers ordered by a* define T1/T2 permanently within the run. Both teams are visually represented. Fit used 136 samples (46 T1, 90 T2) across 72 frames and 18 IDs.
+
+| Team label | Visual reference | LAB centroid (L*, a*, b*) |
+|---|---|---|
+| T1 | Dark/navy with white details, blue overlay | (22.59, 1.01, 1.78) |
+| T2 | Red kit, red overlay | (26.55, 31.01, 27.80) |
+
+Weighted centroid separation 39.73. Individual predictions choose the nearest centroid, accepting only quality-gated observations at relative distance margin >=0.20 and within cluster-specific limits (18.96 / 17.45 weighted units, determined from fit distances). Preserve nearest candidate even when raw output is unknown. Known detector roles never enter team fit or voting. Special-role reference colors estimated from high-confidence, role-labeled observations well separated from both centers (28 referee and 7 goalkeeper samples); a sufficiently close role reference, closer than the team centroid by >=4, causes abstention. These are conservative color heuristics, not a proven role classifier. Detector-labeled roles may themselves be mistaken.
+
+Cumulative vote is sorted by sampled frame and each ID is advanced only for accepted raw player predictions. Aggregate requires >=2 accepted votes and >=75% majority fraction. When the current accepted raw vote conflicts with that majority, or the vote is tied/weak, abstain; a strong historical majority can fill a raw uncertain observation with a flag; known/suspected roles are withheld. Record prior-majority conflict, mixed votes, raw/aggregate statuses and uncertainty. Votes use only observations through that frame, conditional on the single offline model fitted on the entire calibration clip. No future vote contributions. ID fragmentation resets evidence; ID switches may corrupt accumulated votes. Cluster maps for other clips/unseen footage are untested.
+
+### Verified outcomes
+
+| Metric | Result |
+|---|---:|
+| Frames / tracked rows | 114 / 1,679 |
+| Player-coded rows / excluded non-player role rows | 1,410 / 269 (262 referees, 7 goalkeepers) |
+| Raw T1 / T2 / unknown | 469 / 657 / 284 |
+| Raw assignment coverage | 1,126/1,410 (79.86%) |
+| Aggregate T1 / T2 / unknown | 526 / 667 / 217 |
+| Aggregate assignment coverage | 1,193/1,410 (84.61%) |
+| Accepted raw/ungated cumulative majority agreements | 1,079/1,123 (96.08%) |
+| Accepted raw/gated aggregate agreements | 1,041/1,041 (100%, by conflict abstention rule) |
+| Historical-vote assignments on raw-uncertain rows | 152 |
+| Current accepted vote opposed to prior majority | 47 rows |
+| IDs with accepted votes for both teams | 6 |
+| Uncertain player rows (raw/aggregate/conflict flags) | 411 |
+| Raw team changes between successive accepted labels | 9/1,094 pairs (6 IDs) |
+| Aggregate team changes between successive accepted labels | 1/1,169 pairs (1 ID) |
+
+Pair denominators differ due to rejected observations and historical-vote coverage; the change counts measure label stability, not actual switches or accuracy. Raw unknown statuses: 151 insufficient clean pixels, 51 possible special roles, 41 overlapping persons, 24 edge boxes, 8 overlapping roles, 6 ambiguous colors, 3 color outliers. Aggregate unknown statuses: 87 insufficient votes, 71 role-uncertain, 32 current-observation conflicts and 27 weak/conflicting votes.
+
+| CPU stage | Time |
+|---|---:|
+| Source decode and features | 0.588 s |
+| K-means fit and voting | 0.019 s |
+| Overlay render and decode verification | 1.188 s |
+| Total experiment (including validation and exports) | 2.030 s (~56.2 sampled frames/s) |
+
+### Qualitative examples and limitations
+
+Assistant inspected source/overlay frames 0, 57 and 104, crop montage and a*/b* plot. Red and dark kits generally separate visually. At frame 57 (~5 s), ID #4 has pink keeper kit despite detector class player; a role reference rejects it as unknown. Across the clip, 49 of ID #4's player-coded rows are flagged possible special role, but 11 raw and 13 aggregate T2 assignments leak through, demonstrating incomplete misclassification handling. At the same frame #3 is detector-labeled referee despite appearing dark/white, so strict role exclusion also discards legitimate-looking players. No role accuracy claim. At frame 57 ID #37 appears dark with T1, at frame 104 (~9.1 s) it appears red and raw T2 while aggregate abstains (42 prior/current T1 votes vs 15 T2). This is a candidate identity switch or association/crop error; no verified identity-switch count. Six mixed-vote IDs (12, 13, 37, 61, 71, 122) are review candidates. For example #71 switches between accepted aggregate T2 and T1 after conflicting evidence. Dark crop contamination and white kit details remain visible in sample montage. No labeled assessment of false positives, role accuracy, classification accuracy, or reliable real-person identities was performed.
+
+### Outputs and next gate
+
+All ignored files under `outputs/phase3a-match/`: annotated.mp4 (114 frames), team_predictions.csv (1,679 rows), jersey_samples.png, cluster_features.png, metrics.json. The class/status counts and raw/aggregate agreements were independently checked against CSV; cumulative votes reconstructed in chronological order, non-player labels confirmed excluded, all input hashes verified, and seven regression tests passed including prefix-invariance of voting and role rejection. Outputs are local. Reproduce into a new directory with:
+
+```bash
+.venv/bin/python -u scripts/classify_teams.py --phase1-dir outputs/phase1-match --phase2-dir outputs/phase2-match --output-dir outputs/phase3a-match-rerun
+```
+
+No new dependency or external Terminal execution needed. The original and newer Phase 1/2 caches remain unchanged. Preserve this as the initial baseline; future labeled comparison with more footage, robust role handling and track reliability are unresolved. Pitch mapping and Phase 3B have not begun.
+
+## Phase 3B — goalkeeper roles and pitch mapping (verified 2026-12-23)
+
+Owner approved this scope and reported that Phase 3A teams generally looked decent, with occasional goalkeeper assignments to outfield teams. Database integration and tactical metrics are explicitly deferred. The experiment reused the same 114 sampled frames (10.017 s, 11.3805 FPS, 1920 × 1006), all 1,679 Phase 3A rows, and the source video. Phase 1/2 provenance and original Phase 3A observation fields were checked by frame/track key. Previous caches remain intact. No model inference, clustering refit, tracking rerun, training or dependency installation was required.
+
+| Task | Status |
+|---|---|
+| Investigate automatic pitch calibration | Complete research; pretrained weights unavailable locally, network and PyTorch import blocked in sandbox |
+| Goalkeeper role refinement and before/after comparison | Complete, CSV and regression checks verified |
+| Manual homography and moving-camera propagation | Complete on this clip; all 114 transformations computed |
+| Field-overlay video, overhead video and coordinate exports | Complete, decoded all 114 frames of each video |
+| Independent spatial/role accuracy | Deferred; no surveyed landmarks, measured player positions or role annotations |
+| Database and tactical metrics | Awaiting owner approval |
+
+### Goalkeeper evaluation
+
+Keep detector-labeled goalkeepers distinct. Use existing Phase 3A goalkeeper color reference (seven eligible reference observations), possible-role labels and a 1.1 s memory window (13 sampled frames) following keeper evidence on the same track. A recent track observation is a goalkeeper candidate if its torso is unavailable or compatible with the keeper reference (weighted LAB distance <=24 and at most eight units worse than the nearest team); inconsistent color becomes uncertain role. Direct color candidates also refresh memory. Clear outfield vote history on keeper evidence or recent conflicting keeper role, and withhold current outfield votes/assignments from any non-outfield role. Ordinary player voting retains the two-vote, 75% majority and conflict-abstention rules. Team membership of a goalkeeper is unknown. Role flags are estimates based on the fixed Phase 3A color model and chronological evidence; track IDs may change or associate different people.
+
+| Observation metric | Phase 3A | Phase 3B |
+|---|---:|---:|
+| Detector goalkeeper rows assigned either outfield team | 0/7 | 0/7 |
+| Outfield assignments on IDs with keeper evidence (#4, #16, 74 rows) | 13/74 | 0/74 |
+| T1 assignments (all rows) | 526 | 526 |
+| T2 assignments (all rows) | 667 | 654 |
+| Unknown team (all rows) | 486 | 499 |
+
+Refined roles: 1,325 player, 262 referee, 7 detector goalkeeper, 65 goalkeeper candidate (53 color reference, 12 recent evidence), 8 referee candidate, 12 uncertain role (10 role-overlap and 2 conflicting keeper histories). At frames 0 and 57 the pink keeper #4 is visibly marked GK? in the new video. These counts quantify withheld assignments and model hypotheses, with no verified role accuracy or identity counts. A dark/white player still appears with referee ID #3. Different keeper kits, role-labeled false positives, fragmented IDs, and significant jersey overlap remain unresolved. Spatial position near a goal could support future role review only with reliable geometry; distance to a goal alone cannot establish role or team.
+
+### Calibration and camera motion
+
+Manual reference at sampled frame 85 (~7.47 s): center mark, halfway-line/circle crossings, and 24 traced circle pixels. Use alternate trace points to fit a conic and the projective halfway vanishing point to derive the other two circle diameter endpoints; fit pixel-to-meter homography with the four cardinal points and center. The other 12 trace pixels check fit consistency. The nominal 9.15 m circle radius and assumed 105 × 68 m pitch follow a standard-sized template; actual dimensions and circle radius are unverified. Center origin, +x toward reference-image right, +y toward near touchline. No inferred attacking direction.
+
+OpenCV sparse optical flow uses grid-distributed features in half-resolution frames with cached detection boxes masked, forward/backward agreement and RANSAC adjacent-frame homographies. Propagate from frame 85 both ways. Background features can be off-pitch or nonplanar, particularly with camera translation or perspective changes. Thresholds require at least 50 inliers, 65% inlier ratio, 2.5 px median residual or less in resized output coordinates, sufficient spatial coverage and inter-frame local scale within 0.85–1.15. Failed steps break the propagation chain; nearby failed field checks flag unreliable calibration. The scale measures image transformation, rather than optical zoom. Independent recalibration for cuts, major zoom or sparse field markings remains deferred.
+
+| Calibration diagnostic | Measured result |
+|---|---:|
+| Accepted adjacent transforms | 113/113 |
+| Median step inlier ratio | 94.15% |
+| Median step inlier residual | 0.349 px |
+| Median step motion | 17.48 px |
+| Local scale range per sampled step | 0.99893–1.00549 |
+| Frame calibration states | 1 manual reference, 113 propagated estimates |
+| Reference fitted-point max residual | 0.022 m |
+| Reference held-out circle trace radial median / max | 0.070 / 0.399 m |
+| Far halfway/touchline intersection check | x 0.009, y −34.467 m (assumed touchline y −34 m) |
+
+| Check frame | Median circle radial residual (m) | Max (m) | Center mark residual (m) |
+|---:|---:|---:|---:|
+| 0 | 0.102 | 0.599 | — |
+| 28 | 0.118 | 0.350 | — |
+| 57 | 0.170 | 0.648 | 0.190 |
+| 85 | 0.070 | 0.399 | 0.022 (fit point) |
+| 113 | 0.391 | 0.627 | 0.651 |
+
+All five manual checks pass exploratory gates of median radial error <=1.5 m and center error <=2 m when a mark is available. This measures consistency with hand-traced markings under the assumed circle geometry. It does not establish surveyed field accuracy, ground-position error or performance away from the circle. The RANSAC inlier residual is an image-space motion diagnostic. Overlay review at frames 0, 28, 57, 85 and 113 shows plausible circle alignment through the pan, with visible rightward drift of the projected halfway line by frame 113. The nominal full-pitch template also places the visible keeper substantially inside the assumed goal line at frame 0; actual playing-area length is unknown and distant projections are weakly constrained. No automatically detected field landmarks are available; the yellow overlay shows projected manual-reference geometry.
+
+### Position coverage and outputs
+
+Use each matched detection box's bottom-center in sampled-image pixels (also export corresponding original source pixels), then project without clamping. All 1,679 observations have finite estimates in this clip. Local estimate denotes distance <=18.3 m from the center under the model, with no clipping or out-of-bounds flag. It is still approximate.
+
+| Position quality (exclusive primary status) | Rows |
+|---|---:|
+| Local estimate | 856 |
+| Extrapolated estimate | 758 |
+| Clipped foot/side box | 34 |
+| Outside assumed pitch | 31 |
+| Unavailable/unreliable calibration | 0 |
+
+799 rows have the separate extrapolation flag (including some with other primary statuses). Outside points remain in CSV and are omitted from overhead video; extrapolated and clipped points use hollow symbols. False-positive boxes, occlusion, hidden feet, perspective distortion, unknown pitch size, and camera-motion drift can yield inaccurate coordinates. No ball mapping was attempted; the tracking cache covers human roles only.
+
+CPU timing: 0.004 s role refinement, 1.796 s calibration and mapping, 2.324 s rendering and readback, 4.351 s total (~26.2 sampled frames/s). Both videos decode at 114 frames and 11.38 FPS; annotated 1920 × 1006, overhead 1080 × 746. Output files in `outputs/phase3b-match/`: `annotated.mp4`, `overhead.mp4`, `overhead.png`, `calibration_reference.png`, `positions.csv`, `calibration_frames.csv`, `homographies.json`, `metrics.json`. The configuration is `configs/match_sample_calibration.json`. CSV checks confirm original fields preserved by key, no non-outfield role assigned a team, keeper votes cleared, bottom-center and bounds consistent. Nine regression tests pass, including synthetic projective geometry and keeper vote exclusion/recovery. Git ignores local videos, weights, generated outputs, caches and virtual environments.
+
+Reproduce into a fresh directory:
+
+```bash
+.venv/bin/python -u scripts/map_pitch.py --output-dir outputs/phase3b-match-rerun
+```
+
+Phase 3B baseline is complete, with manual calibration and role uncertainty retained. Automatic field detection and spatial/role accuracy validation remain unresolved. No database integration or tactical metric work begun. Await owner review and approval.
+
+## Phase 4 — database integration and ETL (verified 2026-12-23)
+
+Owner approved database integration, SQL learning examples and evaluation, with tactical metric development deferred. Owner reviewed Phase 3B and reports generally good-looking pitch mapping, but continued tracking fragmentation and temporary referee/player identity switches. These are qualitative observations without reference identity labels or audited counts. Store the original and refined roles and run-local tracking IDs to make review possible.
+
+| Task | Status |
+|---|---|
+| Normalized SQLite schema with match, team, clip, run and observation relationships | Complete; schema version 1, primary/foreign keys, unique associations, checks, indexes and views |
+| ETL of original Phase 1/2 and newer Phase 1/2/3A/3B experiment outputs | Complete; no CV stage repeated |
+| Source provenance, record values, frame and observation relationships | Complete; source/weight hashes matched local files, cache hashes checked, all original CSV observation fields verified by joined queries |
+| Duplicate imports, new run support, constraint and rollback checks | Complete; identical repeats added zero rows; synthetic new run with same clip and rollback verified |
+| SQL examples | Complete; all eight queries executed on populated database |
+| Owner independent SQL exercise | Pending owner demonstration |
+| Tactical metric development | Awaiting owner approval |
+
+### Results
+
+Database: `outputs/phase4/soccer.sqlite`, 5,001,216 bytes (~4.77 MiB); Python SQLite 3.49.1, system CLI 3.54.0. Two local match keys identify the clips; four anonymous participant slots, with match-sample T1 dark/navy mapped to slot 1 and T2 red to slot 2. Team names and athlete identities are unverified. The original sample has no team/pitch stage.
+
+| Table / record type | Original sample | Newer match | Total |
+|---|---:|---:|---:|
+| Matches / clips | 1 / 1 | 1 / 1 | 2 / 2 |
+| Team slots | 2 | 2 | 4 |
+| Detection / tracking runs | 1 / 1 | 1 / 1 | 2 / 2 |
+| Classification / mapping runs | 0 / 0 | 1 / 1 | 1 / 1 |
+| Sampled frames | 100 | 114 | 214 |
+| Detection classes | 4 | 4 | 8 |
+| Detections | 1,324 | 2,170 | 3,494 |
+| Track IDs (run-scoped) | 24 | 40 | 64 |
+| Matched track observations | 1,089 | 1,679 | 2,768 |
+| Cluster labels | 0 | 2 | 2 |
+| Team observations | 0 | 1,679 | 1,679 |
+| Calibration frames | 0 | 114 | 114 |
+| Mapped positions | 0 | 1,679 | 1,679 |
+
+All quality classifications, including 31 outside assumed bounds, 799 separately flagged extrapolated positions and 34 clipped positions in the primary quality status, remain available. All observed detector/refined roles and team abstentions are retained. Track IDs are scoped by tracking run, which identifies its clip and match. No inferred athlete identity is added.
+
+Fresh database benchmark using identical inputs, including schema creation, hashing, transformation, inserts, readback and integrity checks: 0.146 s original and 0.279 s newer match (0.425 s total). Repeat into that same database: 0.145 s and 0.231 s (0.376 s total), zero inserted rows for every table and unchanged database size. These are short-clip measurements. The benchmark and per-table insert counts are in ignored `outputs/phase4/etl_metrics.json`.
+
+Verified each detector and track CSV field against joined SQL records by data row / frame-track key; likewise every Phase 3A team and Phase 3B position CSV field and all 114 calibration diagnostics. Projection coordinates rechecked against frame homographies and quality flags; summary CSV fields checked against track observations. `PRAGMA integrity_check` returned `ok` and `PRAGMA foreign_key_check` returned no rows. An in-memory copy rejected duplicate track keys, invalid confidence, an orphan track, a goalkeeper team assignment and a cross-match cluster mapping. Synthetic tests confirmed same numeric track ID in different runs, rejection of cross-run detection association, new run on same clip, repeat import and rollback on invalid counts or wrong match key. All 13 regression tests passed. The source hashes/caches were unchanged. No new dependency or external terminal execution required. SQLite and other generated outputs are Git-ignored; project source files remain uncommitted.
+
+### Deliverables and next gate
+
+- `sql/schema.sql`, `scripts/import_experiment.py`, shared metadata checks in `scripts/cache_validation.py`
+- `sql/examples.sql`, `docs/DATABASE.md` with schema relationship diagram, conventions, eight practical SQL exercises and an independent exercise
+- `tests/test_import_experiment.py` with four synthetic database regression tests
+- `outputs/phase4/soccer.sqlite`, `etl_metrics.json` and `sql_examples.txt` (local ignored data)
+
+Exact reproducible import and interactive SQL commands are in README and [Database](DATABASE.md). Phase 4 complete. Full-match ETL memory and sustained performance, ground-truth role/identity/spatial evaluation and tactical metric development remain deferred. Await owner's approval before moving to Phase 5.
+
+## Phase 4.5A — tracking reliability research and extended baseline diagnosis (verified 2026-12-23)
+
+Owner supplied `data/match_extended.mov`, `outputs/phase1-extended/` and `outputs/phase2-extended/`. Owner visually confirms that even continuously visible players frequently get new IDs, so tactical analytics are temporarily postponed. No YOLO rerun, tracker replay, installation, checkpoint download, model training or new database import performed. Existing experiments preserved.
+
+| Task | Status |
+|---|---|
+| Verify extended cache provenance, frame sampling and original association linkage | Complete; source/model and detector metadata/CSV hashes matched, all 50,946 rows reconciled |
+| Diagnose tracker implementation, inspect selected source-frame sequences and camera movement | Complete; installed version reviewed, continuity examples and near-duplicate/role findings recorded |
+| Research open-source and soccer-specific pretrained tracking/ReID options | Complete; candidate sources, download references, code/weight terms and compatibility gaps documented |
+| Rank candidates and propose controlled evaluation | Complete; native BoT-SORT + GMC + soccer OSNet, tuned ByteTrack control, Deep OC-SORT backup |
+| Local replacement tracker or encoder execution | Awaiting owner approval; sandbox DNS/PyTorch restrictions and weight license verification outstanding |
+| Formal tracking accuracy, labeled reference identities | Pending approved evaluation |
+
+### Extended baseline and diagnosis
+
+- 317.06 s (5 min 17 s), source 2080 × 1164 at reported 33.4763 FPS; 3,538 sampled frames, stride 3, 11.1588 FPS, 1920 × 1074.
+- 66,160 detection rows (62,655 human-role boxes and 3,505 ball), 50,946 matches (81.31% of human boxes), 1,173 emitted IDs, median six observations (0.538 s), median inclusive span 0.896 s. 451 IDs have at most two observations, 470 IDs with gaps, 964 gap intervals, 2,994 missing samples within ID spans. 185 IDs contain multiple detector roles. The observation filter retains 722 IDs and 50,344 rows. These are unlabeled descriptive quantities.
+- 6,776 high-confidence human boxes (≥0.5) are unmatched, including 3,598 ≥0.8. Existing source linkage validates the implementation's coordinate convention; no evidence of swapped dimensions. The installed ByteTrack constructor takes args only, not frame rate, and `track_buffer=10` means ten sampled updates (~0.90 s). First match score-fused cost, tentative confirmation and lack of GMC can contribute to fragmentation. Longer buffer alone will not fix links lost inside this window.
+- 1,146 cross-role human detection pairs at IoU ≥0.85 across 1,011 frames; 73 pairs both emitted tracks. Source frames 2880–2884 show plausible duplicate predictions on a continually visible yellow official. Frames 1366–1368 show a red/dark player with ID 1724, an unmatched 0.66-score box, then ID 1999 despite remaining visible. A false spatial candidate at frames 3412–3415 demonstrates that overlap alone cannot establish identity. Sampled background motion ranges up to 22.7 px per sampled step, substantial relative to median box width 32.7 px. No measured identity-switch number or ground-truth recall/accuracy.
+- Tracking boxes use deterministic ID-based BGR colors, periodic every 185 IDs. The colors are unrelated to team, role or confidence; historical team visualization uses different semantics.
+- Runtime: 560.96 s MPS YOLO prediction, 655.34 s overall detector processing, 2.73 s CPU association, 110.75 s two-video rendering, 119.61 s tracking experiment. Existing cached detection eliminates expensive detector inference for the next comparison.
+
+### Recommendation and next gate
+
+[Detailed tracking reliability report](TRACKING_RELIABILITY.md) ranks native Ultralytics BoT-SORT and Deep OC-SORT with externally cached embeddings, Roboflow Trackers, BoxMOT, Sportsreid/PRTreID, Deep-EIoU and MixSort. Published Roboflow SoccerNet-trained OSNet checkpoint identified and linked; binary download, weight rights and local MPS/CPU inference remain unverified. Native tracker source accepts external feature arrays and current image without YOLO. Compare a longer-buffer ByteTrack control, BoT-SORT GMC off/on and the same BoT-SORT with soccer-specific appearance, using fixed detection inputs and a separately scored near-duplicate suppression candidate. Short densely annotated tuning/held-out windows, IDF1, HOTA/AssA/DetA, IDSW, gaps, precision/recall and separate runtime/memory profiling proposed. Estimated computation and annotation burden documented. Team, role and pitch cues may help after independent validation, but are deferred for initial replay. Git excludes the footage, caches and review crops.
+
+Phase 4.5A complete. Phase 4.5B tracking implementation, download/installation and labeled evaluation require owner approval. Tactical metric development remains postponed.
+
+## Phase 4.5B — tracking experiments (short-window A/B/C/D completed; 2026-12-23)
+
+Owner approved A/B/C/D and controlled duplicate preprocessing, with tactical analytics deferred. Reused extended Phase 1 cache and frozen Phase 2 outputs. No YOLO inference or training performed.
+
+| Task | Status |
+|---|---|
+| Verify original A baseline and cache provenance | Complete; 50,946 matched observations, 1,173 IDs, 0.538 s median observed duration, 81.31% yield |
+| Controlled preprocessing audit | Complete; 0.85/0.90/0.95 threshold decisions and baseline match overlap exported, 20-frame duplicate-only video readback verified |
+| Replay A/B/C/D runner and nine motion-only configurations | Complete; external short-window metrics reviewed |
+| Camera motion diagnostics | Independent synthetic check and native GMC instrumentation verified in C and D |
+| SoccerNet OSNet checkpoint/license and feature cache | Checkpoint downloaded, locally checksum-verified and loaded with strict embedding parameter checks; 3,350 512-D features generated on MPS and reused by D. Weight-specific redistribution terms/publisher hash unresolved |
+| Annotation pilot and TrackEval scoring | Prepared offline 45-frame, 996-suggestion pilot; zero frames reviewed; rejects incomplete reference. IDF1/HOTA/IDSW pending complete user labels and metric dependency |
+| Short-window A/C/D comparable review videos | Exact render commands prepared; not yet rendered |
+| D-p10-a80 offline stitching pilot | Complete on 111 frames; cached detections/features reused, 1 role-compatible merge accepted, all source rows preserved; accuracy unmeasured |
+| Full candidate comparison | Pending; no full-length run authorized in this step |
+
+Local sandbox `import torch` again failed with `bad err=11 in Xbyak::Error` and published weight HEAD request failed DNS. All 20 Python regression tests passed; annotation JavaScript syntax validated. A-saved audit verifies exact cache linkage and before/after preprocessing decisions, with 1,097 candidate suppressions at IoU 0.90 and center fraction ≤0.10, 105 of which were matched in frozen A and 71 winner/loser pairs both matched. No claimed improved ID accuracy. Original cache denominator retained in comparisons. Audit, duplicate review video and annotation package under ignored outputs. All prior runs retained.
+
+See [Phase 4.5B experiments and exact external commands](TRACKING_EXPERIMENTS.md). The next controlled step is the short-window appearance/proximity sweep using cached features/detections, with counters for pair gates and assignments changed by appearance. Full footage should wait for review of this sweep and a reference annotation plan. No tactical development begun.
+
+### Phase 4.5B native short-window results (owner run, verified from all nine metrics reports)
+
+All nine reports under `outputs/phase4.5b-tune/` have identical provenance, runtime versions, 111 scored frames [1339,1450), pre-roll from 1283 and original denominator of 2,314 human boxes. A reports 102 emitted IDs, median observed duration 0.448 s, 68.54% association yield, 104 gap intervals and 389 missing samples, 12 mixed-role tracks/33 role changes, and 0.177 s execution. C reports 44 IDs (−56.9%), median 3.540 s (+690%), 88.42% yield (+19.88 percentage points, +29.0% relative), 39 gaps (−62.5%) and 267 missing samples (−31.4%), nine mixed-role tracks (−25%) but 52 role changes (+57.6%). C-no-gmc controls for BoT-SORT at B settings and produces 77 IDs/73.29% yield; GMC reduces emitted IDs 42.9% and improves yield +15.13 pp over C-no-gmc. Actual native GMC synthetic translation error 0.00784 px; 167 calls, 166 nonidentity warps, all 16 sampled moving-background diagnostics improve, median 12.725→0.814 px. C time 12.634 s includes 11.093 s source decode, 1.476 s association including GMC and diagnostic work. Higher match cost limit (B versus B3) yields strongest ByteTrack variant; longer buffer alone increases missing samples. Dedup variants each remove 41 boxes, with identical ID counts to respective raw parents and modest gaps/role effects. Review complete [side-by-side counts, percentage differences and isolated effects](TRACKING_EXPERIMENTS.md#native-short-window-results-2026-12-23).
+
+Recommend C as motion-only stability candidate and B as inexpensive ByteTrack control; D is an appearance candidate with mixed descriptive results. Full frozen A remains reference. No reference identities or IDF1/HOTA/IDSW are available. Full-length testing remains pending.
+
+
+### OSNet checkpoint loading and D follow-up
+
+Owner downloaded and checksum-verified the SoccerNet OSNet checkpoint. Safe inspection confirmed its training classifier keys and the 512-D embedding projection. The inference backbone returns the post-pooling FC/BN/ReLU embedding; the loader excludes exactly the classifier weight/bias and strictly validates all remaining keys. Regression tests passed, and the owner verified native MPS inference in D.
+
+On the same 111 scored frames as A/B/C, D associates 2,062 of 2,314 human detections (89.11%), emits 45 IDs and has 2.688 s median observed duration, 34 gap intervals/165 missing samples, 10 mixed-role tracks and 55 successive role changes. Compared with C it associates 16 more boxes (+0.69 percentage points), has five fewer gap intervals and 102 fewer missing samples, but its median observed duration is 24.1% lower and role changes are three higher. This is mixed descriptive continuity evidence, not verified identity accuracy. D total runtime was 12.700 s vs C 12.634 s, each including ~11.1 s decode. OSNet cache creation separately took 22.63 s for 3,350 crops on MPS.
+
+Installed Ultralytics 8.4.254 source confirms cached and EMA appearance features are L2-normalized. It calculates cosine distance and divides it by two. The appearance gate is `distance <= 1 - appearance_thresh`, equivalent to cosine similarity `>= 2 * appearance_thresh - 1`; current 0.90 means similarity ≥0.80. `proximity_thresh=0.20` means IoU must be at least 0.20 before appearance can compete. Accepted appearance cost is min-combined with score-fused IoU cost, followed by the ordinary assignment threshold. `appearance_rows_consumed=3350` confirms feature delivery, not pairwise influence or changed assignments. A 3×3 appearance/proximity sweep and render commands are prepared in the experiment guide. Imperfect team/role labels should only be tested later as separately evaluated soft cues. Offline tracklet stitching is a future labeled ablation, not implemented.
+
+### Offline tracklet stitching pilot (D-p10-a80)
+
+No existing offline stitcher was found in the project. The pilot reuses installed LAP assignment plus cached D-p10-a80 tracks, GMC transforms and OSNet feature vectors; it runs no detector or embedding model. It compares normalized tracklet endpoint appearance (mean of up to five tail/head observations), temporal gap and bottom-center spatial residual after composing the saved GMC transforms. Matching is chronological and one-to-one, with one predecessor/successor maximum, an ambiguity margin and abstention. A dominant predicted-role mismatch also rejects a proposal while retaining its evidence because the role labels may themselves be wrong.
+
+The conservative pilot used an 11-sample maximum gap (~0.99 s), cosine similarity ≥0.86, combined-cost limit 0.60 and ambiguity margin ≥0.05. On 111 frames, it evaluated 75 chronological pairs, rejected 16 for predicted-role conflicts and accepted one link: track 106→110, with a one-sample (~0.09 s) gap, cosine 0.863, 72.1 px raw endpoint displacement versus 38.6 px after GMC and a 1.11-box-height residual. The unique ID count changed from 40 to 39 while all 2,079 observations and original IDs were preserved. Median observed duration changed from 4.346 s to 4.839 s; missing samples within stitched spans changed from 211 to 212. These are descriptive results, not measured identity accuracy. A more permissive earlier pass proposed a player-to-referee merge (110→111); this motivated the role-conflict abstention. The assumed pixel-motion allowance remains uncalibrated.
+
+Outputs are under ignored `outputs/phase4.5b-stitch-D-p10-a80-role-safe/`: `stitched_tracks.csv` retains original IDs alongside stitched IDs, `merge_proposals.csv` records accepted and rejected candidates with evidence, `metrics.json` summarizes decisions and continuity, and `annotated_stitched.mp4` was read back as 111 frames. Six focused regression tests pass for GMC composition, appearance normalization, temporal ordering, role-conflict detection, ambiguity rejection and one-to-one chaining.

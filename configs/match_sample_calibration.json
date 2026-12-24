@@ -1,0 +1,43 @@
+{
+  "source_sha256": "d2c41f6b206a32d6bc286044aca957ebdc46c8c51d26efffcceb502368fa72e8",
+  "sampling_stride": 3,
+  "image_size": [1920, 1006],
+  "pitch_length_m": 105.0,
+  "pitch_width_m": 68.0,
+  "center_circle_radius_m": 9.15,
+  "dimensions_verified": false,
+  "reference_output_frame": 85,
+  "halfway_circle_far_px": [786, 611],
+  "center_mark_px": [782, 695],
+  "halfway_circle_near_px": [778, 844],
+  "circle_trace_px": [
+    [143, 733], [184, 696], [271, 663], [403, 642],
+    [553, 623], [700, 611], [785, 611], [900, 612],
+    [1100, 625], [1200, 643], [1300, 667], [1387, 715],
+    [1362, 750], [1280, 786], [1140, 815], [1000, 831],
+    [880, 841], [778, 844], [650, 844], [500, 836],
+    [399, 825], [300, 805], [200, 776], [151, 751]
+  ],
+  "far_halfway_touchline_check_px": [790, 497],
+  "field_checks": [
+    {
+      "output_frame": 0,
+      "circle_trace_px": [[10,606],[105,622],[165,639],[206,658],[218,674],[203,704],[161,731],[98,757],[15,778]]
+    },
+    {
+      "output_frame": 28,
+      "circle_trace_px": [[20,610],[100,612],[200,620],[300,630],[400,650],[475,678],[478,698],[444,739],[350,776],[220,813],[50,844]]
+    },
+    {
+      "output_frame": 57,
+      "center_mark_px": [322, 687],
+      "circle_trace_px": [[10,619],[200,600],[324,599],[600,604],[750,615],[850,635],[900,650],[940,686],[900,730],[780,770],[600,807],[320,838],[10,844]]
+    },
+    {
+      "output_frame": 113,
+      "center_mark_px": [1314, 710],
+      "circle_trace_px": [[700,724],[770,677],[900,647],[1000,635],[1200,626],[1322,626],[1450,628],[1600,640],[1750,660],[900,822],[1100,850],[1307,860],[1500,855]]
+    }
+  ],
+  "notes": "Approximate visual tracing on resized source frames; even-index reference circle samples fit, odd-index samples held out. Cross-frame trace points are independent visual checks with unknown exact angles. Field length and width assumed; circle radius follows standard Laws and is not measured on this footage."
+}

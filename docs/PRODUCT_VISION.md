@@ -22,7 +22,8 @@ The first audience is Purdue women's soccer coaching staff. The analyst should b
 |---|---|---|
 | Detection | Player, goalkeeper, referee and experimental ball class | Robust small-ball tracking and diverse cameras |
 | Tracking and teams | Short continuous clips, anonymous IDs, color-based team labels if feasible | Re-identification across occlusions and camera cuts, roster mapping |
-| Pitch mapping | Fixed-view homography using visible pitch landmarks | Automatic, moving-camera calibration and quality filtering |
+| Pitch mapping | Manual-reference homography with camera-motion propagation and quality flags | Automatic landmark detection, independent spatial validation and robust moving-camera calibration |
+| Data pipeline | Local SQLite with verified, repeatable cache imports and anonymous run-scoped observations | Scalable full-match ingestion and verified roster/event links |
 | Defensive shape | One compactness or team-width question, quantified and reviewed | Lines, gaps, pressure and opponent comparison |
 | Set pieces | Manually tag if useful | Recognize restart types and recurring routines |
 | Build-up and final-third entries | Future | Possession sequences, progression, entry channels |

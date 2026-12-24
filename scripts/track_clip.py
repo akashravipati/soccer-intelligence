@@ -17,6 +17,7 @@ import cv2
 import numpy as np
 
 from detect_clip import sha256
+from cache_validation import validate_detection_metadata
 
 
 TRACKER_CONFIG = {
@@ -43,22 +44,10 @@ SUMMARY_FIELDS = (
 
 
 def load_phase1(run):
-    """Validate cached MPS detections and their source/weight provenance."""
+    """Validate cached detections and their source/weight provenance."""
     files = run / "metrics.json", run / "detections.csv"
     metrics = json.loads(files[0].read_text())
-    if (
-        metrics["device_actual"] != "mps"
-        or not metrics["mps_tensor_test_passed"]
-        or metrics["precision"] != "fp32"
-        or metrics["imgsz"] != 1280
-        or metrics["confidence_threshold"] != 0.25
-        or metrics["nms_iou_threshold"] != 0.7
-        or metrics["sample_stride"] != 3
-        or metrics["processed_frames"] != 100
-        or metrics["verified_output_frames"] != 100
-        or not math.isclose(metrics["source_seconds_decoded"], 10.01, abs_tol=0.01)
-    ):
-        raise ValueError("Expected the verified 100-frame Phase 1 MPS configuration.")
+    validate_detection_metadata(metrics)
     for key in ("source", "model"):
         if sha256(Path(metrics[key])) != metrics[f"{key}_sha256"]:
             raise ValueError(f"Phase 1 {key} SHA-256 changed.")
@@ -68,7 +57,12 @@ def load_phase1(run):
     by_frame = [[] for _ in range(frame_count)]
     counts = Counter()
     with files[1].open(newline="") as file:
-        for row_number, row in enumerate(csv.DictReader(file), start=1):
+        reader = csv.DictReader(file)
+        required_fields = {"output_frame", "source_frame", "timestamp_ms", "class_id",
+                           "class", "confidence", *BOX_KEYS}
+        if not required_fields.issubset(reader.fieldnames or []):
+            raise ValueError("Detection CSV is missing required columns.")
+        for row_number, row in enumerate(reader, start=1):
             frame = int(row["output_frame"])
             class_id = int(row["class_id"])
             confidence = float(row["confidence"])
@@ -79,8 +73,8 @@ def load_phase1(run):
             if (
                 not 0 <= frame < frame_count
                 or int(row["source_frame"]) != source_frame
-                or not math.isclose(float(row["timestamp_ms"]), timestamp, abs_tol=0.001)
-                or metrics["classes"][str(class_id)] != row["class"]
+                or not math.isclose(float(row["timestamp_ms"]), timestamp, rel_tol=0, abs_tol=0.001)
+                or metrics["classes"].get(str(class_id)) != row["class"]
                 or not metrics["confidence_threshold"] <= confidence <= 1
                 or not (0 <= x1 < x2 <= width and 0 <= y1 < y2 <= height)
             ):
@@ -197,6 +191,7 @@ def render_review(metrics, rows, destination):
         by_frame[row["output_frame"]].append(row)
     fps, size = metrics["output_fps"], tuple(metrics["output_size"])
     frame_count, stride = metrics["processed_frames"], metrics["sample_stride"]
+    decoded_frames = round(metrics["source_seconds_decoded"] * metrics["source_fps"])
     capture = cv2.VideoCapture(metrics["source"])
     paths = [destination / name for name in ("annotated.mp4", "annotated_filtered.mp4")]
     writers = [cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), fps, size) for path in paths]
@@ -205,8 +200,11 @@ def render_review(metrics, rows, destination):
         if not capture.isOpened() or not all(writer.isOpened() for writer in writers):
             raise RuntimeError("Could not open source video or output writers.")
         if not math.isclose(capture.get(cv2.CAP_PROP_FPS), metrics["source_fps"], rel_tol=1e-6):
-            raise RuntimeError("Source FPS differs from Phase 1.")
-        for source_index in range((frame_count - 1) * stride + 1):
+            raise RuntimeError("Source FPS differs from detection metadata.")
+        source_size = (int(capture.get(cv2.CAP_PROP_FRAME_WIDTH)), int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT)))
+        if source_size != tuple(metrics["source_size"]):
+            raise RuntimeError("Source resolution differs from detection metadata.")
+        for source_index in range(decoded_frames):
             ok, frame = capture.read()
             if not ok:
                 raise RuntimeError(f"Source decode stopped at {source_index}.")
@@ -256,8 +254,6 @@ def experiment(run, destination):
 
     tracker = BYTETracker(SimpleNamespace(**TRACKER_CONFIG))
     rows, association_seconds = associate(by_frame, metrics, tracker, Boxes)
-    if not rows:
-        raise RuntimeError("ByteTrack returned no tracks.")
     summaries = summarize(rows, metrics["output_fps"])
     write_csv(destination / "tracks.csv", TRACK_FIELDS, rows)
     write_csv(destination / "track_summary.csv", SUMMARY_FIELDS, summaries)
@@ -275,7 +271,8 @@ def experiment(run, destination):
         "detection_device": metrics["device_actual"],
         "detection_configuration": {key: metrics[key] for key in (
             "imgsz", "precision", "confidence_threshold", "nms_iou_threshold",
-            "sample_stride", "source_fps", "output_fps", "output_size", "output_seconds",
+            "sample_stride", "source_fps", "output_fps", "source_size", "output_size",
+            "source_seconds_decoded", "output_seconds",
         )},
         "tracker": "Ultralytics BYTETracker",
         "tracking_device": "cpu",
@@ -287,9 +284,9 @@ def experiment(run, destination):
         "human_input_boxes": sum(map(len, by_frame)),
         "associated_boxes": len(rows),
         "unique_track_ids": len(summaries),
-        "track_observations_min": min(observed),
-        "track_observations_median": statistics.median(observed),
-        "track_observations_max": max(observed),
+        "track_observations_min": min(observed, default=None),
+        "track_observations_median": statistics.median(observed) if observed else None,
+        "track_observations_max": max(observed, default=None),
         "tracks_with_gaps": sum(item["gap_count"] > 0 for item in summaries),
         "within_id_gap_count": sum(item["gap_count"] for item in summaries),
         "missing_frames_within_ids": sum(item["missing_frames_within_span"] for item in summaries),

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Soccer identity annotation</title>
+<style>
+body{background:#151a20;color:#e9edf1;font:15px system-ui,sans-serif;margin:0;padding:16px}
+button,input,select{font:inherit;padding:7px;border:1px solid #697786;border-radius:4px}
+button{background:#273746;color:#fff;cursor:pointer}button:disabled{opacity:.5}
+main{display:grid;grid-template-columns:minmax(400px,1fr) 330px;gap:16px}
+canvas{width:100%;height:auto;background:#000;touch-action:none;cursor:crosshair}
+h1{font-size:22px;margin:0 0 8px}p{margin:8px 0}.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0}
+#boxes{max-height:440px;overflow:auto}#boxes button{display:block;width:100%;text-align:left;margin:3px 0}
+.selected{outline:2px solid #f7cc42}.done{color:#9ce7b1}.warn{color:#ffd783}
+fieldset{border:1px solid #586574;margin:12px 0;padding:10px}label{display:block;margin:7px 0}
+input[type=number]{width:75px}input[type=text]{width:95px}
+@media(max-width:850px){main{grid-template-columns:1fr}}
+</style>
+<h1>Soccer identity annotation</h1>
+<p>Assign anonymous reference IDs to every visible on-field player and official. Remove duplicate/background boxes and add missed people. Use the same ID across consecutive frames only when you can identify the same person.</p>
+<div class="toolbar">
+<button id="prev">Previous</button><button id="next">Next</button>
+<label>Frame <input id="goto" type="number"></label><button id="jump">Go</button>
+<span id="position"></span><span id="completion"></span>
+<button id="save">Export progress JSON</button><label>Resume from JSON <input id="import" type="file" accept=".json"></label>
+</div>
+<main><section><canvas id="canvas"></canvas><p id="status" class="warn"></p></section>
+<aside>
+<div class="toolbar"><button id="draw">Draw missed person</button><button id="reviewed">Mark frame reviewed</button></div>
+<div id="boxes"></div>
+<fieldset><legend>Selected observation</legend>
+<label>Reference ID <input id="identity" type="number" min="1" step="1"></label>
+<label>Verified role <select id="role"><option value="">Choose role</option><option>player</option><option>goalkeeper</option><option>referee</option><option>unknown</option></select></label>
+<label>Left <input id="x1" type="number" step="any"> Top <input id="y1" type="number" step="any"></label>
+<label>Right <input id="x2" type="number" step="any"> Bottom <input id="y2" type="number" step="any"></label>
+<div class="toolbar"><button id="keep">Confirm reference</button><button id="remove">Remove false/duplicate</button><button id="reset">Reset decision</button></div>
+</fieldset>
+<p>To adjust a box, edit its original resized-image pixel coordinates. Use draw mode and drag on the image to create a box. Export JSON before closing the page.</p>
+</aside></main>
+<script id="initial" type="application/json">__DATA__</script>
+<script>
+"use strict";
+const seed=JSON.parse(document.getElementById("initial").textContent);
+let state=structuredClone(seed), index=0, selected=-1, drawing=false, origin=null, image=null, loading=0;
+const el=id=>document.getElementById(id), canvas=el("canvas"), ctx=canvas.getContext("2d");
+const fields=["x1","y1","x2","y2"];
+canvas.width=seed.provenance.output_size[0]; canvas.height=seed.provenance.output_size[1];
+const frame=()=>state.frames[index], box=()=>frame().observations[selected];
+function changed(){frame().reviewed=false;}
+function message(text){el("status").textContent=text;}
+function redraw(){
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+ if(image)ctx.drawImage(image,0,0,canvas.width,canvas.height);
+ frame().observations.forEach((o,j)=>{
+  if(o.status==="removed"&&j!==selected)return;
+  ctx.strokeStyle=j===selected?"#ffe052":o.status==="confirmed"?"#63e7a0":"#ff9d32";
+  ctx.lineWidth=j===selected?4:2;ctx.strokeRect(o.x1,o.y1,o.x2-o.x1,o.y2-o.y1);
+  ctx.font="19px system-ui";ctx.fillStyle=ctx.strokeStyle;
+  ctx.fillText(o.status==="confirmed"?"ID "+o.reference_id:(o.detection_row??"new")+" "+(o.suggested_role||""),o.x1,Math.max(20,o.y1-4));
+ });
+}
+function refresh(){
+ const f=frame(), reviewed=state.frames.filter(f=>f.reviewed).length;
+ el("position").textContent=(index+1)+"/"+state.frames.length+" | sample "+f.output_frame+" | "+(f.timestamp_ms/1000)+"s";
+ el("goto").value=f.output_frame;el("goto").min=state.start_frame;el("goto").max=state.end_frame_exclusive-1;
+ el("completion").textContent="Reviewed "+reviewed+"/"+state.frames.length;
+ el("completion").className=reviewed===state.frames.length?"done":"";
+ el("prev").disabled=index===0;el("next").disabled=index===state.frames.length-1;
+ el("reviewed").textContent=f.reviewed?"Reviewed (click to reopen)":"Mark frame reviewed";
+ el("draw").classList.toggle("selected",drawing);
+ el("boxes").replaceChildren();
+ f.observations.forEach((o,j)=>{
+  const b=document.createElement("button");b.textContent=(o.detection_row??"new")+" | "+(o.suggested_role||"manual")+" | "+o.status+(o.reference_id? " ID "+o.reference_id:"");
+  b.className=j===selected?"selected":"";b.onclick=()=>select(j);el("boxes").append(b);
+ });
+ const o=box();
+ for(const id of ["identity","role",...fields,"keep","remove","reset"])el(id).disabled=!o;
+ if(o){el("identity").value=o.reference_id??"";el("role").value=o.role??"";fields.forEach(k=>el(k).value=o[k]);}
+ else{el("identity").value="";el("role").value="";fields.forEach(k=>el(k).value="");}
+ redraw();
+}
+function select(j){selected=j;drawing=false;refresh();if(box())el("identity").focus();}
+function navigate(i){
+ index=Math.min(Math.max(i,0),state.frames.length-1);selected=-1;drawing=false;origin=null;image=null;message("");
+ const serial=++loading;const img=new Image();img.onload=()=>{if(serial===loading){image=img;redraw();}};
+ img.onerror=()=>message("Unable to load local frame image.");
+ img.src=frame().image;refresh();
+}
+function validBox(o){return fields.every(k=>Number.isFinite(o[k]))&&o.x1>=0&&o.y1>=0&&o.x2<=canvas.width&&o.y2<=canvas.height&&o.x2>o.x1&&o.y2>o.y1;}
+el("prev").onclick=()=>navigate(index-1);el("next").onclick=()=>navigate(index+1);
+el("jump").onclick=()=>{const i=state.frames.findIndex(f=>f.output_frame===Number(el("goto").value));if(i>=0)navigate(i);else message("Frame outside this annotation window.");};
+el("draw").onclick=()=>{drawing=!drawing;selected=-1;refresh();message(drawing?"Drag to draw a tight person box.":"");};
+el("keep").onclick=()=>{
+ const o=box();const ref=Number(el("identity").value),role=el("role").value;
+ const coords=Object.fromEntries(fields.map(k=>[k,Number(el(k).value)]));
+ if(!Number.isSafeInteger(ref)||ref<=0||!role||!validBox(coords)){message("Enter a positive integer reference ID, role and valid coordinates.");return;}
+ if(frame().observations.some((x,j)=>j!==selected&&x.status==="confirmed"&&x.reference_id===ref)){message("This ID already has a confirmed box in this frame.");return;}
+ Object.assign(o,coords,{reference_id:ref,role,status:"confirmed"});changed();message("");refresh();
+};
+el("remove").onclick=()=>{Object.assign(box(),{reference_id:null,role:null,status:"removed"});changed();refresh();};
+el("reset").onclick=()=>{Object.assign(box(),{reference_id:null,role:null,status:"pending"});changed();refresh();};
+el("reviewed").onclick=()=>{
+ if(frame().reviewed){frame().reviewed=false;refresh();return;}
+ if(frame().observations.some(o=>o.status==="pending")){message("Resolve all detection suggestions, and add any missed people first.");return;}
+ frame().reviewed=true;message("Frame reviewed. Confirm the next frame separately.");refresh();
+};
+function xy(e){const r=canvas.getBoundingClientRect();return [Math.max(0,Math.min(canvas.width,(e.clientX-r.left)*canvas.width/r.width)),Math.max(0,Math.min(canvas.height,(e.clientY-r.top)*canvas.height/r.height))];}
+canvas.onpointerdown=e=>{
+ const [x,y]=xy(e);
+ if(drawing){origin=[x,y];canvas.setPointerCapture(e.pointerId);return;}
+ const hits=frame().observations.map((o,j)=>({o,j})).filter(({o})=>x>=o.x1&&x<=o.x2&&y>=o.y1&&y<=o.y2);
+ hits.sort((a,b)=>(a.o.x2-a.o.x1)*(a.o.y2-a.o.y1)-(b.o.x2-b.o.x1)*(b.o.y2-b.o.y1));
+ if(hits.length)select(hits[0].j);
+};
+canvas.onpointermove=e=>{if(!origin)return;redraw();const [x,y]=xy(e);ctx.strokeStyle="#ffe052";ctx.lineWidth=3;ctx.strokeRect(origin[0],origin[1],x-origin[0],y-origin[1]);};
+canvas.onpointerup=e=>{
+ if(!origin)return;const [x,y]=xy(e),[ox,oy]=origin;origin=null;drawing=false;
+ const o={detection_row:null,suggested_role:"",reference_id:null,role:null,status:"pending",
+ x1:Math.round(Math.min(x,ox)),y1:Math.round(Math.min(y,oy)),x2:Math.round(Math.max(x,ox)),y2:Math.round(Math.max(y,oy))};
+ if(validBox(o)){frame().observations.push(o);changed();select(frame().observations.length-1);}
+ else{message("Drag a nonempty box.");refresh();}
+};
+canvas.onpointercancel=()=>{origin=null;drawing=false;refresh();};
+el("save").onclick=()=>{
+ const blob=new Blob([JSON.stringify(state,null,2)+"\n"],{type:"application/json"});
+ const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="reference-"+state.start_frame+"-"+state.end_frame_exclusive+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+el("import").onchange=async()=>{
+ try{
+  const data=JSON.parse(await el("import").files[0].text());
+  if(data.schema_version!==seed.schema_version||JSON.stringify(data.provenance)!==JSON.stringify(seed.provenance)||
+     data.start_frame!==seed.start_frame||data.end_frame_exclusive!==seed.end_frame_exclusive||
+     data.frames.length!==seed.frames.length||data.frames.some((f,i)=>f.output_frame!==seed.frames[i].output_frame||
+     f.image!==seed.frames[i].image||!Array.isArray(f.observations)))throw Error("Wrong source or window");
+  state=data;navigate(index);message("Loaded saved progress.");
+ }catch(e){message("Unable to resume: "+e.message);}
+};
+navigate(0);
+</script>
+</html>
