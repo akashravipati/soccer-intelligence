@@ -17,7 +17,7 @@ import cv2
 import numpy as np
 
 from detect_clip import sha256
-from cache_validation import validate_detection_metadata
+from cache_validation import validate_detection_metadata, source_frame_index
 
 
 TRACKER_CONFIG = {
@@ -48,6 +48,8 @@ def load_phase1(run):
     files = run / "metrics.json", run / "detections.csv"
     metrics = json.loads(files[0].read_text())
     validate_detection_metadata(metrics)
+    if "detections_sha256" in metrics and sha256(files[1]) != metrics["detections_sha256"]:
+        raise ValueError("Detection CSV SHA-256 changed.")
     for key in ("source", "model"):
         if sha256(Path(metrics[key])) != metrics[f"{key}_sha256"]:
             raise ValueError(f"Phase 1 {key} SHA-256 changed.")
@@ -68,7 +70,7 @@ def load_phase1(run):
             confidence = float(row["confidence"])
             coords = [float(row[key]) for key in BOX_KEYS]
             x1, y1, x2, y2 = coords
-            source_frame = frame * metrics["sample_stride"]
+            source_frame = source_frame_index(metrics, frame)
             timestamp = source_frame * 1000 / metrics["source_fps"]
             if (
                 not 0 <= frame < frame_count
@@ -101,7 +103,7 @@ def associate(by_frame, metrics, tracker, boxes_type):
         start = time.perf_counter()
         tracks = tracker.update(boxes_type(data, orig_shape=(height, width)))
         elapsed += time.perf_counter() - start
-        source_frame = frame * metrics["sample_stride"]
+        source_frame = source_frame_index(metrics, frame)
         seen_ids, seen_indices = set(), set()
         for track in tracks:
             x1, y1, x2, y2, track_id, score, class_id, index = track
@@ -204,6 +206,10 @@ def render_review(metrics, rows, destination):
         source_size = (int(capture.get(cv2.CAP_PROP_FRAME_WIDTH)), int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT)))
         if source_size != tuple(metrics["source_size"]):
             raise RuntimeError("Source resolution differs from detection metadata.")
+        offset = metrics.get("source_frame_start", 0)
+        for _ in range(offset):
+            if not capture.grab():
+                raise RuntimeError("Source ended before cached interval.")
         for source_index in range(decoded_frames):
             ok, frame = capture.read()
             if not ok:

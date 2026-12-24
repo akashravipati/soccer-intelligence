@@ -14,6 +14,7 @@
 - Keep the initial winter-break workload within approximately 15 hours of the owner's active time. Timebox experiments and record actual results before expanding.
 - Check data, code, model-weight and video rights separately. Keep credentials, videos, weights, private team data and derived outputs out of Git. Record sources, versions and attribution.
 - Keep dependencies minimal and choose technologies for actual product needs. Build small, independently testable stages. Document time and coordinate conventions. Preserve missing values and avoid silently interpolating unreliable detections.
+- Use `data/match_extended.mov` for further development and test video intervals of at least 20 seconds. Limit visual comparisons to at most two configurations on identical footage.
 - Use local Git and small meaningful commits once repository initialization is available. Creating a remote, publishing, paid services, large downloads and major scope changes require the owner's direction.
 
 ## Documentation and phase gates

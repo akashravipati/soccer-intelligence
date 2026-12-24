@@ -22,6 +22,11 @@ dist/
 /cache/
 /checkpoints/
 /logs/
+# Private annotation exports if saved outside outputs/
+soccer-person-reference*.json
+reference-[0-9]*-[0-9]*.json
+/reference.json
+/person-evaluation-*
 *.log
 *.mp4
 *.mkv

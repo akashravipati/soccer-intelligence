@@ -2,9 +2,50 @@
 
 Last updated 2026-12-23.
 
-## Current phase
+## Session handoff — 2026-12-23
+
+**Working baseline.** Use `data/match_extended.mov` and the cached 11.16 FPS detections (stride 3, YOLO FP32 MPS, image size 1280, confidence 0.25, NMS IoU 0.70). Keep D-p10-a80 BoT-SORT with sparse optical-flow camera compensation, SoccerNet OSNet, proximity 0.10, appearance 0.80, high/new 0.50, low 0.25, match 0.85 and 33 updates of retention (2.957 s). Use fixed LAB jersey clusters and gated cumulative voting downstream, retaining raw labels and abstentions. Keep original D IDs. Stitching and the roster registry remain experimental.
+
+**Next session — recommended first action.** Audit the 11 matched role errors in `outputs/person-evaluation-10` under `matches`. Use `detection_row` as the one-based data row in `outputs/phase1-extended/detections.csv` (exclude the header, count ball rows). Inspect the six-digit `output_frame` JPEG in `outputs/person-annotation-10/frames/`. Summarize the five goalkeeper and six referee errors by visible cause or unknown before proposing any role change. Use the current labels and cached results.
+
+**Annotation decision.** The 10 completed frames are sufficient for preliminary development. Defer additional annotation until a specific analytic validation question requires it. These independent frames cover one recording and were reviewed with model suggestions. They cannot establish generalization, identity persistence, IDF1, HOTA, identity switches or pitch accuracy. Tactical analytics remain paused.
+
+### Ground-truth evaluation
+
+The [local editor](PERSON_ANNOTATION.md) supports full-frame correction, multi-selection, bulk edits, undo, autosave and JSON backup. Three UI handler tests and three evaluator tests passed during development. All 10 frames (15–300 s) are marked complete. Frame keys and provenance match. The saved report's SHA-256 values match both `outputs/person-annotation-10/reference.json` and `outputs/person-annotation-10/predictions.json`. Keep these files, images and `outputs/person-evaluation-10` local and unchanged.
+
+| Measure | Saved result | Scope |
+|---|---|---|
+| Person detection | 94.65% precision (177/187), 97.79% recall (177/181) | One-to-one IoU ≥ 0.50. Of 190 predictions, 177 matched, 10 were false positives and 3 were ignored. Four people were missed. |
+| Detector role | 93.57% correct (160/171) | Matched known roles only. Correct outfield 148/148, referee 12/18, goalkeeper 0/5. All 11 errors were labeled outfield by the detector. |
+| Raw team | 32/33 correct when assigned (96.97%) | 33/38 assigned, 5 abstentions, 32/38 correct overall when available (84.21%). |
+| Cumulative team | 33/34 correct when assigned (97.06%) | 34/38 assigned, 4 abstentions, 33/38 correct overall when available (86.84%). |
+
+Six unknown people count for detection only. Three ignore regions excluded unmatched predictions with ≥50% of their own area inside a region. Of 153 matched people with known team, only 38 had team outputs available, all near 125 and 140 s in the classifier's own fitting window. The other 115 are unavailable. The single extra correct assignment is preliminary evidence. Role scores describe the original detector, before any role refinement.
+
+### Completed tracking and sampling comparisons
+
+The short A/B/C/D runs, 3 × 3 appearance sweep, conservative stitching pilot, 25-second team and registry comparisons, and full-rate sampling comparison are complete. Both rates covered the same 120–145 s source interval [4017,4854) with pre-roll [3849,4017). Both used MPS detection and OSNet. Retention stayed at 2.957 s (33 vs 99 updates), with appearance smoothing adjusted for elapsed time.
+
+| D-p10-a80 | Scored frames | IDs | Median observed | Association coverage | Gap intervals | Total gap track-seconds |
+|---|---:|---:|---:|---:|---:|---:|
+| 11.16 FPS | 279 | 76 | 3.226 s | 89.76% | 68 | 27.33 |
+| 33.48 FPS | 837 | 100 | 0.717 s | 92.17% | 164 | 37.22 |
+| 33.48 FPS viewed at original instants | 279 | 89 | 1.703 s | 92.03% | 85 | 30.38 |
+
+Full rate gained 2.27 percentage points of coverage at common instants but yielded shorter tracks, more gaps and higher cost. Tracking before render took 16.68 vs 30.77 s. Detector prediction took an estimated 53.12 vs measured 158.17 s including warm-up. The largest recorded stage peak RSS was 1,282 vs 1,499 MiB. This favors the lower-cost 11.16 FPS baseline for development. Fragmentation, role changes and ambiguous reassignments remain unresolved. See `outputs/fps-full-tracking-25s/comparison.csv` and [measurement caveats](TRACKING_EXPERIMENTS.md#controlled-full-source-fps-experiment).
+
+### Team and identity pilot details
+
+Registry ablation (same 279 frames, cached inputs) — delayed initialization, recent historical team evidence and short uncertain continuity evaluated independently, plus combined. Original: 1,895 assigned rows (49.49%), 86 gaps/1,213 missing samples. Delayed: 1,851 (48.34%), 84/1,248; history: 2,012 (52.55%), 72/1,251; continuity: 1,989 (51.95%), 66/1,160; combined: 2,000 (52.23%), 64/1,270. Continuity preserves every original assigned observation, adds 94, and reduces gaps by 23.3%; history loses 169 original assignments and increases ambiguity (706→929). Delayed uses three consecutive compatible observations before allocation; history requires three recent consistent raw team/appearance observations, forbids historical-only allocation and learning; continuity permits at most two samples since reliable evidence, with existing track, compatible role/team, cosine ≥0.86 against prototype and last feature, and endpoint displacement ≤0.75 box heights. No threshold relaxation, roster violations, duplicate simultaneous IDs or dropped source observations. On common assigned rows each variant has the same missing-sample count as the original; higher coverage and shorter gaps do not establish correct identity. Only continuity was rendered (279 frames verified). Outputs and numerical comparison: `outputs/identity-registry-improvements-25s/`. Reproduce variants with `--variant delayed|history|continuity|combined --no-render --output-dir <fresh path>`; render selected run with `--render-existing <run path>`. Identity ground truth remains pending.
+
+Roster identity registry pilot — complete on the existing 279-frame (25.003 s) D-p10-a80 window, using verified cached tracks, team predictions and OSNet features. The team classifier produced 79.35% raw and 86.85% aggregate player coverage, with eight IDs receiving mixed votes. The registry preserves all 3,829 rows and original IDs. It assigns 1,895 rows (49.49%), with 10 outfield identities per team and four official hypotheses, 18 cross-track reassignments and 71 same-track reacquisitions. The 23 goalkeeper observations remain unknown because team affiliation is unavailable; each team retains one reserved keeper slot. On the same 1,895 assigned rows, D has 34 IDs/494 missing samples and the registry has 24 IDs/1,213 missing samples. The coverage loss and longer gaps require review; identity accuracy is unmeasured. All original CSV fields were reconciled, no simultaneous duplicate persistent IDs were found, and the 279-frame video passed readback. Total CPU stage runtime 14.80 s including rendering. Outputs: `outputs/team-pilot-identity-registry-25s/`. Reproduce with `.venv/bin/python -u scripts/identity_registry.py --output-dir outputs/team-pilot-identity-registry-25s-rerun`. No neural inference or tracker replay was needed.
+
+Extended-recording team pilot — integration code prepared for D-p10-a80 on the 25.003 s window [1339,1618), with the original pre-roll from 1283. Source-frame inspection confirms both kits, camera movement and player interactions. Cache audit confirms 4,266 scored human detections and 5,302 required appearance rows (3,350 reusable, 1,952 missing). Native expansion, association and team classification subsequently completed in the owner Terminal. Commands and review criteria are in [tracking experiments](TRACKING_EXPERIMENTS.md#extended-recording-team-classification-pilot). Team labels remain independent of association. Further development uses the extended recording, minimum 20-second tests and at most two configurations per identical-footage visual comparison.
 
 Phase 4.5B — owner completed nine native motion-only configurations and D on the native MPS path using SoccerNet OSNet embeddings. C and D have promising but mixed short-window continuity results; B remains the tuned ByteTrack control. The owner completed the short appearance/proximity sweep. A conservative offline stitch pilot over D-p10-a80 is implemented and run; appearance decision-influence instrumentation remains unimplemented. Full-length replays and formal IDF1/HOTA/IDSW await later approval and reference annotations. Tactical analytics remain postponed.
+
+## Phase 0 history
 
 | Phase 0 task | Status | Evidence |
 |---|---|---|
@@ -529,13 +570,13 @@ Owner approved A/B/C/D and controlled duplicate preprocessing, with tactical ana
 | Camera motion diagnostics | Independent synthetic check and native GMC instrumentation verified in C and D |
 | SoccerNet OSNet checkpoint/license and feature cache | Checkpoint downloaded, locally checksum-verified and loaded with strict embedding parameter checks; 3,350 512-D features generated on MPS and reused by D. Weight-specific redistribution terms/publisher hash unresolved |
 | Annotation pilot and TrackEval scoring | Prepared offline 45-frame, 996-suggestion pilot; zero frames reviewed; rejects incomplete reference. IDF1/HOTA/IDSW pending complete user labels and metric dependency |
-| Short-window A/C/D comparable review videos | Exact render commands prepared; not yet rendered |
+| Short-window review videos | A, C, D and D-tuned files present in `outputs/phase4.5b-review/`. Compare at most two at a time. |
 | D-p10-a80 offline stitching pilot | Complete on 111 frames; cached detections/features reused, 1 role-compatible merge accepted, all source rows preserved; accuracy unmeasured |
 | Full candidate comparison | Pending; no full-length run authorized in this step |
 
 Local sandbox `import torch` again failed with `bad err=11 in Xbyak::Error` and published weight HEAD request failed DNS. All 20 Python regression tests passed; annotation JavaScript syntax validated. A-saved audit verifies exact cache linkage and before/after preprocessing decisions, with 1,097 candidate suppressions at IoU 0.90 and center fraction ≤0.10, 105 of which were matched in frozen A and 71 winner/loser pairs both matched. No claimed improved ID accuracy. Original cache denominator retained in comparisons. Audit, duplicate review video and annotation package under ignored outputs. All prior runs retained.
 
-See [Phase 4.5B experiments and exact external commands](TRACKING_EXPERIMENTS.md). The next controlled step is the short-window appearance/proximity sweep using cached features/detections, with counters for pair gates and assignments changed by appearance. Full footage should wait for review of this sweep and a reference annotation plan. No tactical development begun.
+See [Phase 4.5B experiments and exact external commands](TRACKING_EXPERIMENTS.md). The cached appearance/proximity sweep subsequently completed. Direct counts of assignments changed by appearance remain unavailable.
 
 ### Phase 4.5B native short-window results (owner run, verified from all nine metrics reports)
 
@@ -550,7 +591,7 @@ Owner downloaded and checksum-verified the SoccerNet OSNet checkpoint. Safe insp
 
 On the same 111 scored frames as A/B/C, D associates 2,062 of 2,314 human detections (89.11%), emits 45 IDs and has 2.688 s median observed duration, 34 gap intervals/165 missing samples, 10 mixed-role tracks and 55 successive role changes. Compared with C it associates 16 more boxes (+0.69 percentage points), has five fewer gap intervals and 102 fewer missing samples, but its median observed duration is 24.1% lower and role changes are three higher. This is mixed descriptive continuity evidence, not verified identity accuracy. D total runtime was 12.700 s vs C 12.634 s, each including ~11.1 s decode. OSNet cache creation separately took 22.63 s for 3,350 crops on MPS.
 
-Installed Ultralytics 8.4.254 source confirms cached and EMA appearance features are L2-normalized. It calculates cosine distance and divides it by two. The appearance gate is `distance <= 1 - appearance_thresh`, equivalent to cosine similarity `>= 2 * appearance_thresh - 1`; current 0.90 means similarity ≥0.80. `proximity_thresh=0.20` means IoU must be at least 0.20 before appearance can compete. Accepted appearance cost is min-combined with score-fused IoU cost, followed by the ordinary assignment threshold. `appearance_rows_consumed=3350` confirms feature delivery, not pairwise influence or changed assignments. A 3×3 appearance/proximity sweep and render commands are prepared in the experiment guide. Imperfect team/role labels should only be tested later as separately evaluated soft cues. Offline tracklet stitching is a future labeled ablation, not implemented.
+Installed Ultralytics 8.4.254 source confirms cached and EMA appearance features are L2-normalized. It calculates cosine distance and divides it by two. The appearance gate is `distance <= 1 - appearance_thresh`, equivalent to cosine similarity `>= 2 * appearance_thresh - 1`; current 0.90 means similarity ≥0.80. `proximity_thresh=0.20` means IoU must be at least 0.20 before appearance can compete. Accepted appearance cost is min-combined with score-fused IoU cost, followed by the ordinary assignment threshold. `appearance_rows_consumed=3350` confirms feature delivery, not pairwise influence or changed assignments. The 3×3 sweep used the original D and eight additional runs. D-p10-a80 yielded 40 IDs and 2,079/2,314 associations. The subsequent stitching pilot is documented below. Team and role labels remain downstream of D.
 
 ### Offline tracklet stitching pilot (D-p10-a80)
 

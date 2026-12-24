@@ -3,9 +3,13 @@
 import math
 
 
+def source_frame_index(metrics, output_frame):
+    return metrics.get("source_frame_start", 0) + output_frame * metrics["sample_stride"]
+
+
 def validate_detection_metadata(metrics):
     """Check the detection runner's sampling contract for any recorded clip."""
-    for key in ("processed_frames", "verified_output_frames", "sample_stride", "imgsz"):
+    for key in ("processed_frames", "sample_stride", "imgsz"):
         if type(metrics[key]) is not int or metrics[key] <= 0:
             raise ValueError(f"Detection metadata {key} must be a positive integer.")
     for key in ("source_size", "output_size"):
@@ -26,8 +30,15 @@ def validate_detection_metadata(metrics):
     output_fps = metrics["output_fps"]
     decoded = metrics["source_seconds_decoded"] * source_fps
     decoded_frames = round(decoded)
-    if metrics["verified_output_frames"] != frames:
-        raise ValueError("Verified output frame count differs from processed frame count.")
+    if metrics.get("rendered_video", True):
+        if type(metrics["verified_output_frames"]) is not int or metrics["verified_output_frames"] != frames:
+            raise ValueError("Verified output frame count differs from processed frame count.")
+    elif metrics["verified_output_frames"] is not None or not metrics.get("detections_sha256"):
+        raise ValueError("Detection-only cache must record a CSV digest and no video verification count.")
+    source_start = metrics.get("source_frame_start", 0)
+    source_end = metrics.get("source_frame_end_exclusive", source_start + decoded_frames)
+    if type(source_start) is not int or type(source_end) is not int or source_start < 0 or source_end-source_start != decoded_frames:
+        raise ValueError("Absolute source interval differs from decoded duration.")
     if not math.isclose(output_fps, source_fps / stride, rel_tol=1e-6):
         raise ValueError("Output FPS differs from source FPS divided by sampling stride.")
     if (

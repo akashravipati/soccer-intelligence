@@ -22,6 +22,8 @@ Status key: Planned = no exercise verified; Practicing = attempted with guidance
 
 ## Learning log
 
+2026-12-23 — The owner completed the 10-frame reference. [Evaluation](PROGRESS_TRACKER.md#ground-truth-evaluation) illustrates why denominators matter. Cumulative team voting was correct on 33/34 assigned observations and 33/38 with predictions available. Another 115 had no team output. Overall matched role accuracy of 160/171 hides 0/5 correct goalkeepers. Independent exercise for later review — explain these denominators and why frame labels cannot measure identity switches. Proficiency remains unassessed.
+
 2026-12-23 — Phase 0 introduced the planned CV pipeline, timestamp and coordinate contracts, model evaluation, SQL schema design and data licensing. No owner exercise or assessment verified. Next independent task: initialize local Git, then inspect status and explain the working tree before the first commit.
 
 2026-12-23 — Phase 1: owner reported initializing the repository and pushing the first commit; local Git confirms commit and upstream tracking. Independent proficiency awaits the owner's explanation of the working tree and remote. The assistant created an isolated native ARM64 environment. The owner subsequently installed the dependencies and downloaded the model and video. The sandbox initially aborted during PyTorch import, requiring the owner to run the experiment in their normal Terminal.

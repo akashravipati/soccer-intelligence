@@ -14,6 +14,7 @@ import numpy as np
 
 from detect_clip import sha256
 from track_clip import load_phase1
+from tracking_experiments import provenance, read_validated_tracks, sampled_images
 
 
 TEAMS = ("team_1", "team_2")
@@ -34,6 +35,8 @@ def read_csv(path):
 def load_inputs(detection_dir, tracking_dir):
     metrics, detections, _ = load_phase1(detection_dir)
     tracking = json.loads((tracking_dir / "metrics.json").read_text())
+    if "provenance" in tracking:
+        return load_replay_inputs(detection_dir, tracking_dir, metrics, detections, tracking)
     for name, path in (
         ("phase1_metrics_sha256", detection_dir / "metrics.json"),
         ("phase1_detections_sha256", detection_dir / "detections.csv"),
@@ -83,7 +86,32 @@ def load_inputs(detection_dir, tracking_dir):
     return metrics, detection_dir, tracking, detections, by_frame
 
 
+def load_replay_inputs(detection_dir, tracking_dir, metrics, detections, tracking):
+    """Adapt a scored replay window without renumbering source frames or IDs."""
+    start, end = tracking["start_frame"], tracking["end_frame_exclusive"]
+    tracks_path = tracking_dir / "tracks.csv"
+    if (tracking["provenance"] != provenance(detection_dir, metrics)
+            or sha256(tracks_path) != tracking["tracks_csv_sha256"]
+            or not 0 <= start < end <= metrics["processed_frames"]
+            or tracking["processed_frames"] != end - start):
+        raise ValueError("Replay provenance or interval mismatch.")
+    rows = read_validated_tracks(tracks_path, detections, metrics, tracking)
+    by_frame = [[] for _ in detections]
+    for row in rows:
+        if not start <= row["output_frame"] < end or row["track_id"] <= 0:
+            raise ValueError("Track observation outside scored replay window.")
+        by_frame[row["output_frame"]].append(row)
+    # Keep the recorded retrospective filter flag, even though all rows are used.
+    flags = {int(r["detection_row"]): r["retained_by_temporal_filter"] for r in read_csv(tracks_path)}
+    for row in rows:
+        row["retained_by_temporal_filter"] = flags[row["detection_row"]]
+    return {**metrics, "classification_start": start, "classification_end": end}, detection_dir, tracking, detections, by_frame
+
+
 def sampled_frames(metrics):
+    if "classification_start" in metrics:
+        yield from sampled_images(metrics, metrics["classification_start"], metrics["classification_end"])
+        return
     capture = cv2.VideoCapture(metrics["source"])
     width, height = metrics["output_size"]
     try:
@@ -168,7 +196,21 @@ def jersey_feature(frame, row, detections, class_names):
 def extract_observations(metrics, detections, by_frame):
     observations = []
     for frame_index, frame in sampled_frames(metrics):
-        for row in by_frame[frame_index]:
+        rows = by_frame[frame_index]
+        if "classification_start" in metrics:
+            # Export raw color evidence even for detections the tracker did not associate.
+            matched = {row["detection_row"] for row in rows}
+            rows = list(rows)
+            source_frame = frame_index * metrics["sample_stride"]
+            for index, cls, confidence, box in detections[frame_index]:
+                if index in matched:
+                    continue
+                rows.append({"output_frame": frame_index, "source_frame": source_frame,
+                             "timestamp_ms": round(source_frame * 1000 / metrics["source_fps"], 3),
+                             "track_id": None, "detection_row": index, "class_id": cls,
+                             "class": metrics["classes"][str(cls)], "confidence": confidence,
+                             **dict(zip(("det_" + k for k in BOX_KEYS), box))})
+        for row in rows:
             observations.append({
                 **row, **jersey_feature(frame, row, detections[frame_index], metrics["classes"]),
                 "fit_sample": False,
@@ -187,7 +229,7 @@ def fit_team_model(observations):
         track = row["track_id"]
         frame = int(row["output_frame"])
         if (
-            row["class"] == "player" and set(roles[track]) == {"player"}
+            track is not None and row["class"] == "player" and set(roles[track]) == {"player"}
             and roles[track]["player"] >= 3 and row["crop_status"] == "ok"
             and row["coverage"] >= 0.4 and float(row["confidence"]) >= 0.65
             and frame - last.get(track, -100) >= 8
@@ -232,11 +274,11 @@ def fit_team_model(observations):
     return centers, limits, selected, labels, separation, compactness, refs, reference_counts
 
 
-def predict_and_vote(observations, centers, limits, role_refs):
+def predict_and_vote(observations, centers, limits, role_refs, conservative=False):
     votes = defaultdict(Counter)
     for row in observations:
         track = row["track_id"]
-        history = votes[track]
+        history = votes[track] if track is not None else Counter()
         before = vote_majority(history)
         nearest, raw, reason = "unknown", "unknown", row["crop_status"]
         distance, margin, possible_role = None, None, ""
@@ -266,14 +308,18 @@ def predict_and_vote(observations, centers, limits, role_refs):
                     raw = nearest
                     reason = "accepted"
         conflict = raw in TEAMS and before in TEAMS and raw != before
-        if raw in TEAMS:
+        if raw in TEAMS and track is not None:
             history[raw] += 1
         majority = vote_majority(history)
         total = sum(history.values())
         fraction = max(history.values(), default=0) / total if total else None
         aggregate = "unknown"
-        if row["class"] != "player" or possible_role or row["role_overlap"]:
+        if track is None:
+            aggregate_reason = "unassociated_detection"
+        elif row["class"] != "player" or possible_role or row["role_overlap"]:
             aggregate_reason = "role_uncertain"
+        elif conservative and row["crop_status"] == "insufficient_clean_pixels":
+            aggregate_reason = "insufficient_current_color_evidence"
         elif total < MIN_VOTES:
             aggregate_reason = "insufficient_votes"
         elif majority == "unknown" or fraction < MIN_VOTE_FRACTION:
@@ -325,7 +371,11 @@ def draw_label(frame, row):
     team = row["aggregated_team"]
     color = COLORS[team]
     if row["class"] != "player":
-        label = f"#{track} {row['class']}"
+        label = f"#{track} {row['class']}?"
+        color = (40, 220, 240) if row["class"] == "referee" else (220, 75, 210)
+    elif row["possible_role"]:
+        label = f"#{track} {row['possible_role']}?"
+        color = (40, 220, 240) if row["possible_role"] == "referee" else (220, 75, 210)
     else:
         label = f"#{track} {'T1' if team == 'team_1' else 'T2' if team == 'team_2' else '?'}"
         if row["uncertain"]:
@@ -368,7 +418,8 @@ def render_video(path, metrics, observations):
             count += 1
     finally:
         cap.release()
-    if count != metrics["processed_frames"]:
+    expected = metrics.get("classification_end", metrics["processed_frames"]) - metrics.get("classification_start", 0)
+    if count != expected:
         raise RuntimeError("Annotated video frame count mismatch.")
     return count
 
@@ -466,16 +517,23 @@ def run(detection_dir, tracking_dir, destination):
     mark = time.perf_counter()
     observations = extract_observations(metrics, detections, by_frame)
     extract = time.perf_counter() - mark
-    if len(observations) != tracking["associated_boxes"]:
+    tracked = [row for row in observations if row["track_id"] is not None]
+    if len(tracked) != tracking["associated_boxes"]:
         raise RuntimeError("Not all track observations were extracted.")
     mark = time.perf_counter()
     centers, limits, selected, labels, separation, compactness, refs, ref_counts = fit_team_model(observations)
-    predict_and_vote(observations, centers, limits, refs)
+    replay = "classification_start" in metrics
+    predict_and_vote(observations, centers, limits, refs, conservative=replay)
     classify = time.perf_counter() - mark
-    write_predictions(destination / "team_predictions.csv", observations)
+    write_predictions(destination / "team_predictions.csv", tracked)
+    if replay:
+        write_predictions(destination / "detection_team_predictions.csv", observations)
+        expected = sum(len(frame) for frame in detections[metrics["classification_start"]:metrics["classification_end"]])
+        if len(observations) != expected:
+            raise RuntimeError("Human detection classification count differs from source cache.")
     visualize(destination, selected, labels, centers, observations, refs)
     mark = time.perf_counter()
-    frames = render_video(destination / "annotated.mp4", metrics, observations)
+    frames = render_video(destination / "annotated.mp4", metrics, tracked)
     render = time.perf_counter() - mark
     report = {
         "phase1_run": str(detection_dir), "phase2_run": str(tracking_dir),
@@ -497,8 +555,18 @@ def run(detection_dir, tracking_dir, destination):
         "minimum_votes": MIN_VOTES, "minimum_vote_fraction": MIN_VOTE_FRACTION,
         "extraction_seconds": extract, "fit_and_vote_seconds": classify,
         "render_and_verify_seconds": render, "experiment_seconds": time.perf_counter() - start,
-        **evaluate(observations),
+        **evaluate(tracked),
     }
+    if replay:
+        players = [row for row in observations if row["class"] == "player"]
+        raw_counts = Counter(row["raw_team"] for row in players)
+        report.update(start_frame=metrics["classification_start"], end_frame_exclusive=metrics["classification_end"],
+                      all_human_detection_rows=len(observations), unassociated_rows=len(observations)-len(tracked),
+                      all_player_detection_rows=len(players), all_player_raw_counts=dict(raw_counts),
+                      all_player_raw_assignment_rate=sum(raw_counts[t] for t in TEAMS)/len(players) if players else None,
+                      detector_role_counts=dict(Counter(row["class"] for row in observations)),
+                      possible_role_counts=dict(Counter(row["possible_role"] for row in observations if row["possible_role"])),
+                      conservative_current_color_gate=True)
     (destination / "metrics.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2), flush=True)
 

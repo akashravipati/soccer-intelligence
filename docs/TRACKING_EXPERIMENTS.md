@@ -1,5 +1,67 @@
 # Phase 4.5B — controlled tracking experiments
 
+## Controlled full-source FPS experiment
+
+Compare the existing 11.158771 FPS D-p10-a80 replay with stride-one sampling at 33.476314 FPS. Both score exactly source frames [4017,4854) (25.003 s) and warm up from 3849 (5.018 s). Preserve resized 1920 × 1074 output geometry, YOLO FP32 MPS at imgsz 1280/confidence 0.25/IoU 0.7 and the same SoccerNet OSNet checkpoint/preprocessing. Full rate requires 1,005 new YOLO predictions and a matching appearance cache. Keep the native D thresholds and sparse optical-flow GMC. Use 99 lost-track updates instead of 33, preserving 2.957315 s, and EMA alpha `0.9**(1/3)` to preserve nominal smoothing over time; the native two-hit confirmation and per-update Kalman dynamics remain sampling-dependent. The diagnostic cadence is scaled to 30 updates. No new detector or tracker algorithm is introduced.
+
+Run in the normal Terminal from the project root:
+
+```bash
+.venv/bin/python -u scripts/detect_clip.py \
+  --source data/match_extended.mov --model models/football-player-detection.pt \
+  --device mps --imgsz 1280 --confidence 0.25 --sample-fps 33.476313631489305 \
+  --start-source-frame 3849 --end-source-frame 4854 --no-render \
+  --output-dir outputs/fps-full-detections-25s
+
+outputs/phase4.5b-encoder-env/bin/python -u scripts/cache_appearance.py \
+  --phase1-dir outputs/fps-full-detections-25s --checkpoint models/osnet-soccernet.safetensors \
+  --expected-sha256 "$(awk '{print $1}' models/osnet-soccernet.sha256)" --device mps \
+  --start 0 --end 1005 --output-dir outputs/fps-full-osnet-25s
+
+.venv/bin/python -u scripts/tracking_experiments.py run \
+  --phase1-dir outputs/fps-full-detections-25s --configs D --start 168 --end 1005 \
+  --pre-roll-seconds 5.018473713962691 --retention-seconds 2.957314867156586 \
+  --high-threshold 0.50 --match-threshold 0.85 --gmc-method sparseOptFlow --gmc-check-every 30 \
+  --proximity-threshold 0.10 --appearance-threshold 0.80 --appearance-alpha 0.9654893846056297 \
+  --embeddings outputs/fps-full-osnet-25s --output-dir outputs/fps-full-tracking-25s
+
+.venv/bin/python scripts/compare_fps.py --output outputs/fps-full-tracking-25s/comparison.csv
+
+.venv/bin/python scripts/tracking_experiments.py render \
+  --phase1-dir outputs/fps-full-detections-25s --run outputs/fps-full-tracking-25s/D \
+  --output outputs/fps-full-tracking-25s/D/annotated.mp4
+```
+
+The detector and tracker use cache-local output frame indices with absolute source-frame timestamps. The comparison validates common source/model/encoder hashes, interval, resolution/settings and tracker configuration. It reports gap duration in track-seconds, observation coverage as a fraction of available detections, and the full-rate result downsampled to the 279 original sampling instants. Detection prediction timing for the old interval is estimated using the original 3,538-frame run's per-sample average; its total processing time includes video rendering, unlike the full-rate detection-only cache. Old OSNet timings combine the two measured cache generation runs; memory is compared by stage, with the original detector peak measured across the entire extended recording. Tracker timing excludes rendering. The existing team-classified D video at `outputs/team-pilot-classification-25s/annotated.mp4` provides the original 25-second playback with D IDs; the new video shows D IDs with its native ID colors. No labeled identities are available for an accuracy claim. Both runs are complete. See the [comparison on common sampling instants](PROGRESS_TRACKER.md#completed-tracking-and-sampling-comparisons) for the decision to retain 11.16 FPS.
+
+## Extended-recording team classification pilot
+
+Use `data/match_extended.mov` for subsequent development. Test video intervals must be at least 20 seconds, and visual comparisons may contain at most two configurations on identical footage. The selected scored interval is [1339,1618), 279 sampled frames (25.003 s, approximately 120–145 s). Six source frames were inspected across this interval: light-blue and red outfield kits, yellow officials, a green goalkeeper, contested midfield play and substantial camera pans are visible. Keep the existing D-p10-a80 configuration and its pre-roll beginning at 1283. The completed window used 5,302 human appearance features, reusing 3,350 and computing 1,952 more. There are 4,266 scored human detections. Run in the project Terminal, using fresh output directories.
+
+```bash
+outputs/phase4.5b-encoder-env/bin/python -u scripts/cache_appearance.py \
+  --checkpoint models/osnet-soccernet.safetensors \
+  --expected-sha256 "$(awk '{print $1}' models/osnet-soccernet.sha256)" \
+  --device mps --start 1283 --end 1618 \
+  --reuse-cache outputs/phase4.5b-osnet-pilot \
+  --output-dir outputs/team-pilot-osnet-25s
+
+.venv/bin/python -u scripts/tracking_experiments.py run \
+  --configs D --start 1339 --end 1618 --pre-roll-seconds 5 \
+  --retention-seconds 3 --high-threshold 0.50 --match-threshold 0.85 \
+  --gmc-method sparseOptFlow --proximity-threshold 0.10 --appearance-threshold 0.80 \
+  --embeddings outputs/team-pilot-osnet-25s --output-dir outputs/team-pilot-tracking-25s
+
+.venv/bin/python -u scripts/classify_teams.py \
+  --phase1-dir outputs/phase1-extended --phase2-dir outputs/team-pilot-tracking-25s/D \
+  --output-dir outputs/team-pilot-classification-25s
+
+open outputs/team-pilot-classification-25s/annotated.mp4
+open outputs/team-pilot-classification-25s/jersey_samples.png
+```
+
+The first command computes only missing OSNet features. The second replays the same tracker configuration from the same warm-up, extending its state through the scored window. No YOLO inference is needed. The third uses CPU LAB torso features and one fixed K=2 model fitted to clean, spaced tracked samples. `team_predictions.csv` retains each associated observation and its raw and cumulative assignment. `detection_team_predictions.csv` includes all scored human detections, including unmatched rows with blank IDs and unknown cumulative assignments. The detector confidence, jersey distance margin (a relative separation score, not a calibrated probability), nearest centroid distance, and historical vote fraction are saved separately. Known role detections and possible special-role color matches abstain from team voting. Insufficient clean pixels also prevent historical assignment in replay mode. Keep classification downstream of association. Report agreement among assigned labels and abstention separately. `metrics.json` reports tracked and all-human coverage, conflicting votes, role counts and runtime. The pilot completed with 79.35% raw and 86.85% cumulative coverage among tracked player observations. [Reference results](PROGRESS_TRACKER.md#ground-truth-evaluation) cover two frames in this window.
+
 Status on 2026-12-23: implementation, frozen-baseline verification, duplicate preprocessing audit, annotation pilot and nine native short-window motion-only replays are complete. The owner subsequently downloaded and checksum-verified the SoccerNet OSNet checkpoint, fixed strict loading of its training classifier, and completed D on the same short window. D used verified MPS embeddings. Full-length candidate runs remain pending. The restricted terminal still aborts with `bad err=11 in Xbyak::Error` on `import torch`, and DNS for `storage.googleapis.com` is blocked. No new detections were computed.
 
 ## Verified results so far
@@ -87,7 +149,7 @@ The installed Ultralytics 8.4.254 source was inspected locally. OSNet output vec
 
 `appearance_rows_consumed=3350` verifies D passed all expected high/low-score detections to the native feature encoder across warm-up and scored frames. It does not count candidate pairs, appearance-gate passes, winning appearance costs or changed assignments. A controlled diagnostic should wrap `BOTSORT.get_dists` and record, by association stage, candidate-pair counts after the IoU eligibility mask, appearance-gate pass counts, pairs where appearance cost is lower than score-fused IoU cost, and assignments that differ when solving the same cost matrix with appearance disabled. This instrumentation must preserve the production assignment path and use the exact same track/detection lists. Do not infer influence from D-versus-C aggregate differences alone.
 
-#### Short-window appearance/proximity sweep (prepared, not run)
+#### Short-window appearance/proximity sweep (complete)
 
 Run the 3 × 3 grid below on the same [1339,1450) window and 56-frame pre-roll. The existing D at proximity 0.20/appearance 0.90 is the center/high-restrictiveness reference. The eight new cells vary only proximity and appearance. Lower appearance thresholds accept less similar embeddings; higher proximity thresholds require more box overlap before appearance can contribute. Keep retention, high score, matching cost and sparse optical-flow GMC fixed. These runs load only cached detections and the existing OSNet feature array; neither YOLO nor OSNet inference runs again. Render is omitted during tuning. Each output path is new and the existing experiments are preserved.
 
@@ -113,7 +175,7 @@ D-p30-a90 0.30 0.90
 SWEEP
 ```
 
-This leaves the existing baseline at D-p20-a90. Since native distance is `(1 − cosine_similarity) / 2`, the appearance gates 0.70, 0.80 and 0.90 correspond to cosine-similarity floors 0.40, 0.60 and 0.80. The sweep spans permissive to conservative gates.
+The original D-p20-a90 is retained as a control. D-p10-a80 is the working baseline. Since native distance is `(1 − cosine_similarity) / 2`, the appearance gates 0.70, 0.80 and 0.90 correspond to cosine-similarity floors 0.40, 0.60 and 0.80. The sweep spans permissive to conservative gates.
 
 Compare all cells to A/C and current D. The existing compare tool reads the same metrics fields and makes no new associations:
 
@@ -138,7 +200,7 @@ Inspect identity continuity and false merges in comparable windows before choosi
 
 Do not add hard team/role constraints to the initial sweep. Existing labels are imperfect, D has 55 observed role transitions and 10 mixed-role IDs, and Phase 3A team estimates inherit unreliable track IDs. After the appearance sweep, evaluate team/role as soft costs or high-confidence gates with abstention: require repeated stable evidence, preserve an unknown state, and allow a controlled cross-team/role override for classification mistakes. Compare a no-cue control and each cue separately on manually labeled identities; report rejected true matches and wrong-class links. The current detection CSV provides class IDs but not calibrated role probability. Track-specific team labels and confidence can be joined by source detection row, but should not be treated as truth.
 
-Because the target workflow processes prerecorded matches, offline tracklet stitching is a reasonable later experiment. Build short tracklets first, then link only temporally compatible end/start pairs with motion, camera-compensated pitch position, appearance, team/role evidence and explicit gap costs. Use a global assignment/graph formulation with one-to-one and chronology constraints, plus a rejection threshold and provenance back to both source tracklets. It can reconnect track fragments across longer occlusions and use future context, but can also create irreversible false merges. Keep raw online IDs, compare against a no-stitch baseline and evaluate identity metrics on held-out manual labels before treating stitched IDs as reliable.
+The [offline stitching pilot](PROGRESS_TRACKER.md#offline-tracklet-stitching-pilot-d-p10-a80) accepted one chronological link using appearance, camera-compensated image coordinates and a role check. Its correctness is unresolved. Keep original D IDs.
 
 Comparable annotated short-window videos can be rendered from saved CSVs without rerunning detections, embedding inference or association:
 
@@ -262,10 +324,10 @@ Relative to A, D emits 55.9% fewer IDs, has 500% longer median observed duration
 
 ### Advancement recommendation
 
-Advance C as leading motion configuration, B as tuned inexpensive ByteTrack control, and retain frozen full A (optionally replay with identical configuration to confirm parity). B-dedup is an optional separate full-clip ablation if duplicate competition remains a question; no default suppression on C/D, and no combined GMC/dedup result exists. B2/B3/B-high and C-no-gmc establish the effects of the changes and need not be repeated over five minutes for the first comparison. D has now run on this exact tuning interval with C's settings held fixed. The next experiment is the documented appearance/proximity sweep using cached features, with decision-level influence counters still needed. Ground-truth IDF1/HOTA/IDSW, true identity merges and accuracy remain unmeasured; full-length testing and labeling remain pending.
+Advance C as leading motion configuration, B as tuned inexpensive ByteTrack control, and retain frozen full A (optionally replay with identical configuration to confirm parity). B-dedup is an optional separate full-clip ablation if duplicate competition remains a question; no default suppression on C/D, and no combined GMC/dedup result exists. B2/B3/B-high and C-no-gmc establish the effects of the changes and need not be repeated over five minutes for the first comparison. D has now run on this exact tuning interval with C's settings held fixed. The subsequent appearance/proximity sweep used cached features. Decision-level influence counters and reference identity scores remain unavailable.
 
 The nine source reports are under `outputs/phase4.5b-tune/<variant>/metrics.json`.
 
 ## Gate
 
-Phase 4.5B short-window A/B/C/D experiments have completed and are evaluated below. D's verified MPS appearance cache is reusable. Threshold sweep and direct association-influence instrumentation are prepared but not yet run. Full-length candidates and labeled comparison remain pending; owner Terminal commands above preserve cached detections. Review labeled data before selecting a production tracker. No tactical analytics or new model training performed.
+The working baseline is D-p10-a80 at 11.16 FPS. The [session handoff](PROGRESS_TRACKER.md#session-handoff--2026-12-23) records the sampling decision, reference results and limitations. The independent frames provide no cross-frame identity ground truth. Full-length comparisons and tactical work remain deferred.

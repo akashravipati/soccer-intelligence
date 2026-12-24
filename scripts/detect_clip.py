@@ -24,12 +24,17 @@ def arguments():
     parser.add_argument("--sample-fps", type=float, default=10)
     parser.add_argument("--imgsz", type=int, default=1280)
     parser.add_argument("--confidence", type=float, default=0.25)
+    parser.add_argument("--start-source-frame", type=int, default=0)
+    parser.add_argument("--end-source-frame", type=int, help="Exclusive absolute source frame")
+    parser.add_argument("--no-render", action="store_true", help="Cache detections without an annotated video")
     args = parser.parse_args()
     for name in ("seconds", "sample_fps"):
         if not math.isfinite(getattr(args, name)) or getattr(args, name) <= 0:
             parser.error(f"{name} must be finite and positive")
     if args.imgsz <= 0 or not 0 <= args.confidence <= 1:
         parser.error("imgsz must be positive and confidence must be between 0 and 1")
+    if args.start_source_frame < 0 or (args.end_source_frame is not None and args.end_source_frame <= args.start_source_frame):
+        parser.error("Invalid source-frame interval")
     for path in (args.source, args.model):
         if not path.is_file():
             parser.error(f"Local file not found: {path}")
@@ -125,7 +130,8 @@ def detect(args, destination):
             raise RuntimeError("Invalid video FPS or dimensions.")
         stride = max(1, round(source_fps / args.sample_fps))
         output_fps = source_fps / stride
-        frame_limit = math.ceil(args.seconds * source_fps)
+        source_start = args.start_source_frame
+        frame_limit = args.end_source_frame if args.end_source_frame is not None else source_start + math.ceil(args.seconds * source_fps)
         video_path = destination / "annotated.mp4"
 
         # Coordinates in the CSV correspond to the annotated video's pixels.
@@ -133,11 +139,15 @@ def detect(args, destination):
         output_width = max(2, 2 * round(width * scale / 2))
         output_height = max(2, 2 * round(height * scale / 2))
         output_size = (output_width, output_height)
-        writer = cv2.VideoWriter(
-            str(video_path), cv2.VideoWriter_fourcc(*"mp4v"), output_fps, output_size
-        )
-        if not writer.isOpened():
-            raise RuntimeError("OpenCV could not establish an MP4 video writer.")
+        if not args.no_render:
+            writer = cv2.VideoWriter(str(video_path), cv2.VideoWriter_fourcc(*"mp4v"), output_fps, output_size)
+            if not writer.isOpened():
+                raise RuntimeError("OpenCV could not establish an MP4 video writer.")
+        # Sequential grab avoids seek/keyframe ambiguities and matches the replay decoder.
+        for _ in range(source_start):
+            if not capture.grab():
+                raise RuntimeError("Source ended before requested interval")
+        source_index = source_start
 
         with (destination / "detections.csv").open("w", newline="") as file:
             csv_writer = csv.writer(file)
@@ -151,7 +161,7 @@ def detect(args, destination):
                     break
                 index = source_index
                 source_index += 1
-                if index % stride:
+                if (index-source_start) % stride:
                     continue
                 if (frame.shape[1], frame.shape[0]) != output_size:
                     frame = cv2.resize(frame, output_size, interpolation=cv2.INTER_AREA)
@@ -187,7 +197,8 @@ def detect(args, destination):
                         [frame_count, index, round(index * 1000 / source_fps, 3),
                          class_id, name, confidence, *coords]
                     )
-                writer.write(result.plot())
+                if writer is not None:
+                    writer.write(result.plot())
                 frame_count += 1
                 if frame_count % 10 == 0:
                     print(f"Processed {frame_count} frames on {actual_device}", flush=True)
@@ -199,22 +210,28 @@ def detect(args, destination):
     elapsed = time.perf_counter() - start
     if not frame_count:
         raise RuntimeError("No frames were processed.")
+    if args.end_source_frame is not None and source_index != frame_limit:
+        raise RuntimeError("Source ended before requested exclusive frame")
+    if frame_count != math.ceil((source_index-source_start)/stride):
+        raise RuntimeError("Detection sampling count mismatch")
 
     # Decode the complete short output to verify frame count and dimensions.
-    verification = cv2.VideoCapture(str(video_path))
-    decoded_frames = 0
-    try:
-        while True:
-            ok, frame = verification.read()
-            if not ok:
-                break
-            if (frame.shape[1], frame.shape[0]) != output_size:
-                raise RuntimeError("Annotated video dimensions are inconsistent.")
-            decoded_frames += 1
-    finally:
-        verification.release()
-    if decoded_frames != frame_count:
-        raise RuntimeError(f"Output verification decoded {decoded_frames}/{frame_count} frames.")
+    decoded_frames = None
+    if not args.no_render:
+        verification = cv2.VideoCapture(str(video_path))
+        decoded_frames = 0
+        try:
+            while True:
+                ok, frame = verification.read()
+                if not ok:
+                    break
+                if (frame.shape[1], frame.shape[0]) != output_size:
+                    raise RuntimeError("Annotated video dimensions are inconsistent.")
+                decoded_frames += 1
+        finally:
+            verification.release()
+        if decoded_frames != frame_count:
+            raise RuntimeError(f"Output verification decoded {decoded_frames}/{frame_count} frames.")
 
     report = {
         "source": str(args.source),
@@ -237,12 +254,16 @@ def detect(args, destination):
         "source_fps": source_fps,
         "source_size": [width, height],
         "output_size": list(output_size),
-        "source_seconds_decoded": source_index / source_fps,
+        "source_seconds_decoded": (source_index-source_start) / source_fps,
+        "source_frame_start": source_start,
+        "source_frame_end_exclusive": source_index,
+        "rendered_video": not args.no_render,
+        "detections_sha256": sha256(destination / "detections.csv"),
         "sample_stride": stride,
         "output_fps": output_fps,
         "processed_frames": frame_count,
         "verified_output_frames": decoded_frames,
-        "output_seconds": decoded_frames / output_fps,
+        "output_seconds": frame_count / output_fps,
         "timestamp_method": "source frame index divided by reported FPS",
         "imgsz": args.imgsz,
         "precision": "fp32",

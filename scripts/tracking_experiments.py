@@ -19,6 +19,7 @@ import cv2
 import numpy as np
 
 from detect_clip import sha256
+from cache_validation import source_frame_index
 from track_clip import (BOX_KEYS, SUMMARY_FIELDS, TRACKER_CONFIG, TRACK_FIELDS,
                         draw_tracks, load_phase1, summarize, write_csv)
 
@@ -82,16 +83,17 @@ def sampled_images(metrics, start, end):
         require((int(capture.get(3)), int(capture.get(4))) == tuple(metrics["source_size"])
                 and math.isclose(capture.get(5), metrics["source_fps"], rel_tol=1e-6),
                 "Source geometry or FPS differs from Phase 1")
-        for source_index in range((end - 1) * stride + 1):
+        offset = metrics.get("source_frame_start", 0)
+        for source_index in range(source_frame_index(metrics, end - 1) + 1):
             if not capture.grab():
                 raise RuntimeError(f"Source decode failed at frame {source_index}")
-            if source_index < start * stride or source_index % stride:
+            if source_index < source_frame_index(metrics, start) or (source_index-offset) % stride:
                 continue
             ok, image = capture.retrieve()
             require(ok and image is not None, f"Cannot retrieve frame {source_index}")
             if image.shape[1::-1] != (width, height):
                 image = cv2.resize(image, (width, height), interpolation=cv2.INTER_AREA)
-            yield source_index // stride, image
+            yield (source_index-offset) // stride, image
     finally:
         capture.release()
 
@@ -228,7 +230,7 @@ def read_validated_tracks(path, by_frame, metrics, report):
                     and math.isclose(row["confidence"], confidence, abs_tol=1e-7)
                     and all(math.isclose(row["det_" + k], v, abs_tol=1e-6) for k, v in zip(BOX_KEYS, box))
                     and row["class"] == metrics["classes"][str(cls)]
-                    and row["source_frame"] == frame * metrics["sample_stride"]
+                    and row["source_frame"] == source_frame_index(metrics, frame)
                     and math.isclose(row["timestamp_ms"], row["source_frame"] * 1000 / metrics["source_fps"], abs_tol=.001)
                     and all(math.isfinite(row[k]) for k in BOX_KEYS)
                     and row["x1"] < row["x2"] and row["y1"] < row["y2"], "Baseline row does not match detection")
@@ -389,7 +391,7 @@ def load_embeddings(directory, facts, required_rows):
 
 def tracker_rows(result, detections, frame, metrics):
     rows, seen, matched = [], set(), set()
-    index_source = frame * metrics["sample_stride"]
+    index_source = source_frame_index(metrics, frame)
     for item in result:
         require(len(item) == 8, "Unexpected native track output shape")
         x1, y1, x2, y2, track_id, score, cls, index = item
@@ -424,7 +426,7 @@ def render(metrics, rows, start, end, path, title):
         for frame, image in sampled_images(metrics, start, end):
             draw_tracks(image, groups[frame])
             cv2.rectangle(image, (0, 0), (min(image.shape[1], 850), 32), (25, 25, 25), -1)
-            cv2.putText(image, f"{title} | frame {frame} | {frame/metrics['output_fps']:.2f}s | ID colors",
+            cv2.putText(image, f"{title} | source frame {source_frame_index(metrics, frame)} | {source_frame_index(metrics, frame)/metrics['source_fps']:.2f}s | ID colors",
                         (8, 22), cv2.FONT_HERSHEY_SIMPLEX, .58, (255, 255, 255), 1, cv2.LINE_AA)
             writer.write(image)
             progress(f"render {title}", frame-start+1, end-start, started)
@@ -471,6 +473,17 @@ def replay(name, args, metrics, original, facts, start, end, warm, destination):
         monitor = GMCMonitor(tracker.gmc, original, args.gmc_check_every)
     embeddings, appearance = None, None
     if name == "D":
+        if args.appearance_alpha != .9:
+            native_init_track = tracker.init_track
+
+            def scaled_init_track(results, img=None):
+                tracks = native_init_track(results, img)
+                for track in tracks:
+                    require(track.alpha == .9, "Unexpected native appearance smoothing default")
+                    track.alpha = args.appearance_alpha
+                return tracks
+
+            tracker.init_track = scaled_init_track
         needed = [d[0] for detections in supplied[warm:end] for d in detections]
         embeddings, appearance = load_embeddings(args.embeddings, facts, needed)
         verification = appearance["device_verification"]
@@ -553,6 +566,7 @@ def replay(name, args, metrics, original, facts, start, end, warm, destination):
               "gmc_synthetic_translation": synthetic,
               "gmc": gmc_summary(monitor.records) if monitor else None,
               "appearance_rows_consumed": encoded[0] if name == "D" else 0,
+              "appearance_ema_alpha": args.appearance_alpha if name == "D" else None,
               "tracks_csv_sha256": sha256(destination / "tracks.csv"),
               "appearance_manifest": appearance, "versions": {"ultralytics": version("ultralytics"),
                                                                  "opencv": cv2.__version__, "lap": version("lap")}}
@@ -640,6 +654,7 @@ def main():
     run.add_argument("--gmc-check-every", type=int, default=10)
     run.add_argument("--proximity-threshold", type=float, default=.20)
     run.add_argument("--appearance-threshold", type=float, default=.90)
+    run.add_argument("--appearance-alpha", type=float, default=.9, help="Per-update BoT-SORT appearance EMA weight")
     run.add_argument("--embeddings", type=Path)
     run.add_argument("--render", action="store_true")
     cmp = subs.add_parser("compare")
@@ -681,6 +696,7 @@ def main():
     require(0 < args.retention_seconds <= 30 and .25 < args.high_threshold <= .5
             and 0 < args.match_threshold <= 1 and .85 <= args.dedup_iou <= 1
             and 0 <= args.proximity_threshold <= 1 and 0 <= args.appearance_threshold <= 1
+            and 0 < args.appearance_alpha < 1
             and args.gmc_check_every > 0, "Invalid tracking parameter")
     if "D" in args.configs:
         require(args.embeddings is not None, "D requires a verified appearance cache")
