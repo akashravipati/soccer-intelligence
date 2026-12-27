@@ -2,6 +2,20 @@
 
 A local-first soccer video intelligence project by a Purdue undergraduate studying Data Science and Applied Statistics, drawing on semi-professional refereeing experience.
 
+## Hybrid tactical pitch pilot
+
+Open the synchronized 120–145 s review with `open outputs/hybrid-pitch-review-25s/playback.m4v`. The original footage and estimated pitch positions share a single video timeline with native playback, pause and seeking. Calibration failures withhold the dots. Dimensions are nominal 105 × 68 m.
+
+For more accurate references, open `outputs/hybrid-reference-editor/editor.html`, refine the painted feature readings and download JSON. The existing PnL environment provides SciPy 1.18.1 for the fit. Run from the project root:
+
+```bash
+outputs/pnl-env/bin/python scripts/prepare_calibration_editor.py
+outputs/pnl-env/bin/python -u scripts/hybrid_pitch.py --manual ~/Downloads/pitch-references.json --output-dir outputs/hybrid-pitch-refined
+open outputs/hybrid-pitch-refined/review.mp4
+```
+
+The runner also accepts the original readings if `--manual` is omitted. Review the gold marking overlays and frame-level failure reasons before trusting coordinates.
+
 ## Full recording dashboard
 
 Open the offline report with `open outputs/extended-shape/dashboard.html`. It covers all 317.06 s at 11.1588 FPS. Drag the timeline, switch between individual frames and trailing five-second means, or jump to the next keeper observation sequence. The camera plot always shows one sampled frame. It starts near 125 s, inside the reviewed pilot. Shape, centroids and spread are **perspective-dependent image-space measurements**.

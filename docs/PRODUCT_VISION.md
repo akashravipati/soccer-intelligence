@@ -7,6 +7,7 @@ The first audience is Purdue women's soccer coaching staff. The analyst should b
 ### Interactive match review
 
 - Ingest full matches eventually, with a selectable timeline, overlay toggles, role/team colors and clip-scoped track IDs.
+- Review the synchronized original camera footage and tactical pitch map with uncertainty during calibration outages.
 - Review frame and trailing five-second statistics together, with coverage and uncertainty alongside visible image-space shape.
 - Show the goalkeeper’s estimated defending team and confidence separately from outfield shape. Keep uncertain membership visible.
 - Synchronized pitch map, event timeline and contextual filters.

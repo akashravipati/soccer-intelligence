@@ -2,6 +2,10 @@
 
 Reviewed 2026-12-23. **Verified** means a published primary source was inspected, or a command was executed locally. It does not imply a successful download or inference. **Proposed** means a design or experiment requiring validation. Links were accessible through web research; gated files and downloads were not accessed.
 
+## Hybrid manual reference fit — 2026-12-27
+
+Manual point and curve constraints propagated with cached optical flow improved coverage relative to the previous dense PnLCalib run, with different acceptance gates (122/279 versus 94/279). Held-out named checks reject large semantic and extrapolation errors, but the near touchline at frame 1532 demonstrates residual model or dimension uncertainty. Frame-specific corrections and venue dimensions remain necessary for physical spacing approval.
+
 ## Continuous tracking and keeper evidence — 2026-12-27
 
 The owner approved the keeper pilot visually. On the same ten-frame development reference, replacing the mixed tracker histories with continuous D changed the result at sampled frame 2399. Track 967 had 194 color cues across 214 observations. Six nearby goal samples had median positional deviation 0.538 apparent goal widths, above the existing 0.5 limit. The result was outfield with unknown team. This sensitivity to fragment extent limits transfer of pilot scores. [Full results](PROGRESS_TRACKER.md#december-27--full-recording-analysis).

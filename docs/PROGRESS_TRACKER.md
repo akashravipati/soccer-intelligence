@@ -2,6 +2,12 @@
 
 Last updated 2026-12-27.
 
+## December 27 — hybrid tactical pitch pilot
+
+Reopened calibration for 120–145 s only. Reused the named audit readings (ten fitting frames, eight held-out gate frames), cached optical flow and reviewed keeper labels. Three reference fits at sampled frames 1352, 1474 and 1596 gave median residuals 2.28, 2.11 and 3.99 px. Four of eight held-out frames met the named-feature gate (per-feature median ≤9 px and worst ≤20 px). The final run used consistent reference-specific validation, accepted 122/279 frames (43.73%) and withheld 157. Mapped 1,859/3,680 player/keeper observations, including 46 keeper rows. No automatic candidate met the combined replacement criteria. All 279 composite frames and native-converted playback frames decoded at 11.159 FPS. Fifteen existing pitch tests passed, three optional local tests skipped.
+
+Output `outputs/hybrid-pitch-review-25s/playback.m4v` and per-frame geometric audit images, CSVs, homographies and summary. Visible offsets remain, including the near touchline at 1532. Venue dimensions are assumed. The offline editor at `outputs/hybrid-reference-editor/editor.html` permits corrections and additional touchline/box/goal-line readings. Owner reference review is required before approving physical spacing metrics. No full-recording calibration.
+
 ## December 27 — full recording analysis
 
 Owner visually approved `eba5428` as the provisional keeper baseline. Completed the [offline dashboard](../README.md#full-recording-dashboard) for 317.06 s, 3,538 samples at 11.1588 FPS. Reused 5,302 embeddings, filled 57,353 on MPS (215 s) and ran continuous D-p10-a80 (84 s). Tracked 56,471/62,655 human detections. Of 51,917 outfield observations, 44,364 had teams (85.45%), 15,935 of those were uncertain (35.92%) and 28,429 contributed to shape (54.76%). Keeper estimates assigned 1,059 to Team 1 and 296 to Team 2, with 232 unknown.
