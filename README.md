@@ -2,6 +2,18 @@
 
 A local-first soccer video intelligence project by a Purdue undergraduate studying Data Science and Applied Statistics, drawing on semi-professional refereeing experience.
 
+## Visible team shape
+
+The first analytics module covers 120–145 s of the extended recording. View the keeper-aware video with `open outputs/team-shape-keepers-25s/visible_shape.mp4`. Blue and red are the baseline team clusters. Solid dots contribute to the centroid and convex hull. Hollow rings show excluded player observations. Gray means unknown team. The timeline counts assigned observations including uncertain assignments.
+
+A diamond marks a goalkeeper. The label gives the estimated defending team, end and confidence. In this recording Team 1 (blue) defends left and Team 2 (red) defends right. The keeper kits are green and gray respectively. Unknown affiliations stay white. All keeper rows are excluded from outfield counts and geometry.
+
+The keeper pass uses cached goal views, role features, tracks and team votes. It scored both role and team correctly on 5/5 labeled keepers in the [development sample](docs/PROGRESS_TRACKER.md#december-27--goalkeeper-roles-and-defending-teams). Run `.venv/bin/python scripts/team_shape.py --keeper-context --output-dir outputs/team-shape-keepers-25s-rerun` with the existing local caches, source and ten-frame annotation package. Inspect `keeper_evaluation.json` for the comparison and `keeper_evidence.json` for decisions. In `players.csv`, read `final_role` and `final_team` for the overlay, and `class` and `baseline_aggregated_team` for the original predictions.
+
+For the detector-only role baseline, run `.venv/bin/python scripts/team_shape.py` from the project root with the cached D-p10-a80 and baseline team runs present and an unused `outputs/team-shape-25s/` directory. It preserves completed results. The folder also contains `frames.csv` (counts and coverage), `teams.csv` (centroid, spread and hull per team per frame), `players.csv` (role-aware labels, estimated feet, centroid offsets and exclusions) and `summary.json` (provenance, totals and timing).
+
+Measurements describe the visible camera image and depend on perspective, crop and zoom. They cannot establish physical distances or verified formations. Calibration experiments are paused. Dense PnLCalib remains the preferred experimental model. Its coordinates are excluded. See [measurement definitions](docs/ARCHITECTURE.md#visible-team-shape).
+
 ## Goal
 
 Demonstrate actionable, evidence-backed match analysis to the Purdue women's soccer coaching staff and earn an opportunity to contribute as a data analyst. The long-term product combines interactive footage review with automated tactical reporting. A secondary goal is a technically credible portfolio and independent learning.

@@ -1,6 +1,27 @@
 # Progress tracker
 
-Last updated 2026-12-23.
+Last updated 2026-12-27.
+
+## December 27 — goalkeeper roles and defending teams
+
+Completed the keeper-specific offline pass. Preserved both prior shape runs, including the unfinished context version. Reused the 317 s detection and role caches, the 106 cached template matches, existing team votes and local tracks. No training, association, persistent identity work or pitch mapping. The original proposal required repeated goal views, which were insufficient for four of the five labeled keepers. [The revised method](ARCHITECTURE.md#goalkeeper-evidence) also checks kit similarity and sustained position relative to visible outfield players.
+
+| Ten-frame development sample | Frozen baseline | Keeper context |
+|---|---:|---:|
+| Correct roles among known matches | 160/171 (93.57%) | 165/171 (96.49%) |
+| Keeper precision | Undefined (no predictions) | 5/5 |
+| Keeper recall | 0/5 | 5/5 |
+| Correct keeper role and team | 0/5 | 5/5 |
+| Correct cumulative teams among assigned | 131/133 (98.50%) | 136/136 (100%) |
+| Coverage among known teams | 133/153 (86.93%) | 136/153 (88.89%) |
+
+`evaluate_keepers.py` verified annotation hashes, identical one-to-one matches at IoU ≥ 0.5 (177), and the cached baseline scores. This comparison uses the full-recording baseline votes in `role-refinement-extended/roles.csv`. The earlier two-frame team subset has a different denominator. All 148 known outfield roles stayed correct. Six of 18 officials remain classified as players. The six unknown people are excluded from role scoring. The labels informed development, so these results do not measure performance on independent footage.
+
+The model inferred Team 1 defending left (green keeper at 14.97, 44.99 and 214.99 s) and Team 2 defending right (gray keeper at 125.01 and 300.03 s). Baseline team voting abstained on the three green examples and assigned the two gray examples to Team 1. The estimate assumes one continuous orientation. All 28 decisive ten-second blocks agreed, as did nine left and two right goal-proximity votes. These are correlated observations. Ball motion after proximity was mixed and did not determine the result.
+
+Verified `outputs/team-shape-keepers-25s/visible_shape.mp4` at 279 frames, 11.159 FPS, 120–145 s. All 3,829 original frame, box and track keys matched. Of 23 detector keeper rows, six retained that role, nine became uncertain outfield assignments and eight became officials. Another 181 player rows became keeper estimates. The 187 total (117 Team 1 and 70 Team 2) are repeated observations, with 49 previously entering outfield geometry. Shape now uses 2,523/3,493 outfield rows. Reviewed frames 1395, 1524 and 1577. Missing tracks still cause gaps, including frames 1574–1576 and 1578. No imputation. CPU run including render and verification took 18.10 s. All 15 keeper, shape and person evaluation tests passed. The video, CSVs, evaluation and evidence remain local.
+
+**Decision** — Keep the baseline intact and use the keeper overlay for review on this recording only. Independent validation across kits and orientations remains open.
 
 ## Session handoff — 2026-12-23
 

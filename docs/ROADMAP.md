@@ -6,7 +6,7 @@ Research and documentation complete. The owner initialized and pushed local Git,
 
 ## Winter break MVP — 15 hours of owner active time
 
-Keep the 11.16 FPS D-p10-a80 baseline. The [10-frame reference](PROGRESS_TRACKER.md#ground-truth-evaluation) is sufficient for preliminary development. Review the 11 role errors with existing evidence and defer new labels until a specific analytic validation requires them. Use at least 20 seconds of footage in subsequent tests, and at most two configurations in each identical-footage visual comparison.
+Keep the 11.16 FPS D-p10-a80 baseline. The [10-frame reference](PROGRESS_TRACKER.md#ground-truth-evaluation) is sufficient for preliminary development. The role review is complete. Retain the baseline and use the [verified keeper pass](PROGRESS_TRACKER.md#december-27--goalkeeper-roles-and-defending-teams) for this recording. It recovered five labeled keepers without losing outfield accuracy. Verify on independent footage before wider use. Use at least 20 seconds of footage in subsequent tests, and at most two configurations in each identical-footage visual comparison.
 
 Assistant implementation and unattended compute can run asynchronously. Budget covers collaboration, hands-on learning and validation after Phase 0. Stop or simplify at each timebox if the gate fails.
 

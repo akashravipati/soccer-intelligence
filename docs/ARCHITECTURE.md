@@ -2,6 +2,24 @@
 
 Status: Phase 1 detection path verified on the target Mac. Phase 2 cached-detection ByteTrack path verified on the target Mac, with native CPU association and lap 0.5.14. Phase 3A fixed team-color clustering and causal vote aggregation verified on the newer match clip. Phase 3B goalkeeper-role refinement and manual moving-camera pitch mapping verified on the newer match clip. Phase 4 SQLite schema and cache ETL verified on both source clips. Phase 4.5B replay and appearance-cache tools implemented; frozen A, nine motion-only short replays and D SoccerNet OSNet MPS replay verified; threshold sweep and full-length execution pending. Tactical analytics are temporarily postponed.
 
+## Visible team shape
+
+`scripts/team_shape.py` reads the frozen pilot through `pitch_pilot.inputs()` and `images()`. Only the detection, tracking and baseline team caches and video are required. No calibration output is read. Each row is scoped to its sampled frame and temporary D track. The chart counts player-coded observations with a baseline cumulative assignment. The denominator for team coverage includes unknown and possible special-role player rows and excludes identified officials and keepers. Untracked detections and offscreen players are absent.
+
+`image_feet()` estimates detector bottom center and divides x by sampled width and y by height. Origin is top left, x increases right, y increases down. `shape(points)` takes positions separately from their source so a future validated coordinate adapter could feed it with separate units, validity gates and rendering. Team statistics include only assigned, unflagged outfield rows without role ambiguity or edge clipping. The flags cover mixed votes, vote conflicts and reliance on historical color evidence. Offsets subtract the corresponding eligible team mean from each assigned player's position when available.
+
+The centroid needs one point. Horizontal and vertical ranges and population standard deviations need two. Hull vertices and area fraction of the image require at least three non-collinear positions. Missing results are blank. These approximate, perspective-dependent measurements change with camera movement, role errors and incomplete visibility. They do not establish a formation or physical team spread. Pitch experiments are paused and no PnLCalib positions are trusted.
+
+### Goalkeeper evidence
+
+With `--keeper-context`, `keeper_context.py` reads the cached baseline predictions and locally grass-masked LAB features from `role-refinement-extended`. It uses D within sampled frames [1339,1618) and namespaced ByteTrack observations elsewhere. The discarded broad role experiment supplies color cues only. No manual person categories enter the prediction functions. This offline method can use future frames.
+
+`goal_views.py` matches five manually chosen views of the goal structures at three scales in 960 × 537 previews. Goal offsets use apparent goal widths. These are approximate image measurements. Median left-to-right ordering of players whose raw and cumulative team votes agree supplies ten-second votes. Agreement with the relative proximity of the two closest reliable players per team at **both** goals is required. A sustained reversal or inadequate consensus leaves teams unknown. A separate ball-motion diagnostic has no vote.
+
+A local fragment ends after a gap above four samples or a jump above 125 preview pixels. Repeated, stable goal proximity and keeper colors plus detector support establish kit examples. Other near-goal fragments require corroboration from a separate interval. When a goal is cropped or a keeper has advanced, require a distinct kit match against examples from at least two tracks on that end and sustained outer-quartile position among at least four reliable outfield observations. Very brief glimpses require consistent color and close spatial support within 0.3 s of a goal-supported fragment. Same-end competition prevents assignment. Strong local outfield or official evidence can overturn an isolated detector keeper label. Missing boxes remain missing.
+
+The renderer keeps the original detector class and track key. The final keeper team comes from the defended end, with low or moderate confidence as a qualitative flag. Keeper rows mask outfield labels and never enter counts, offsets or geometry. The baseline cache and votes are unchanged. `evaluate_keepers.py` applies decisions to the ten-frame package after inference and checks the original matching and baseline before reporting scores.
+
 ## Stack
 
 - Native Python 3.13.5 with uv-managed project .venv, verified PyTorch 2.16.0, OpenCV 5.1.0, Ultralytics 8.4.254 and the pretrained soccer checkpoint. See README for tested direct dependency versions.

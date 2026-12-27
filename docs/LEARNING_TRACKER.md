@@ -6,6 +6,8 @@ Status key: Planned = no exercise verified; Practicing = attempted with guidance
 
 | Concept | Owner exercise and evidence | Status |
 |---|---|---|
+| Keeper evaluation | Explain how 5/5 keeper assignments can coexist with 17 abstentions among 153 known teams. Identify one way same-recording kit examples could overstate transfer to another match. | Planned |
+| Visible team shape | Use the exported counts and hull areas to explain how an uncertain assignment, a missed player or a camera pan can change the apparent spread. Distinguish classification coverage from accuracy. | Planned |
 | Git/GitHub | Initialize locally, inspect diff/status and make a meaningful commit; explain local vs remote | Practicing |
 | Python environments | Explain isolation, inspect interpreter and dependency versions, reproduce setup | Practicing |
 | CV detection | Explain boxes, classes, confidence, input resolution and errors; manually annotate sample frames | Practicing |

@@ -2,6 +2,10 @@
 
 Reviewed 2026-12-23. **Verified** means a published primary source was inspected, or a command was executed locally. It does not imply a successful download or inference. **Proposed** means a design or experiment requiring validation. Links were accessible through web research; gated files and downloads were not accessed.
 
+## Goalkeeper evidence on the extended recording — 2026-12-27
+
+The earlier color-based refinement produced six false keeper assignments among matched known roles. The [keeper-specific comparison](PROGRESS_TRACKER.md#december-27--goalkeeper-roles-and-defending-teams) used existing local crops and caches. Visual review showed green and gray keepers, blue players and yellow officials with intermittent detector role errors. Repeated goal-relative position provided kit examples. Relative outfield depth helped when the goal was out of frame. Dark clothing can resemble the low-chroma gray kit. Camera orientation changes, crops, and sparse right-goal views limit transfer. The five labeled examples were inspected during development.
+
 ## Resource comparison
 
 | Resource | Published evidence | Relevance and decision |
