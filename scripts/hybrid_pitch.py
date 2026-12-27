@@ -84,15 +84,21 @@ def labels_for(path=None):
 
 def fit_reference(anchor, selected, labels, transforms, seeds):
     """Jointly fit named point and curve constraints from nearby manual frames."""
-    entries = [(transfer(transforms, anchor, i), marking(name), points)
+    entries = [(transfer(transforms, anchor, i), marking(name), points, name)
                for i in selected for name, points in labels[i].items()]
     def residual(p):
         h = plane(p)
         errors = []
-        for motion, curve, pixels in entries:
+        for motion, curve, pixels, name in entries:
             projected = project(curve, motion @ h)
             if not np.isfinite(projected).all():
                 errors.extend([1e5]*len(pixels))
+            elif name in ("near_touchline","far_touchline","left_goal_line","right_goal_line"):
+                a,b=projected
+                direction=b-a
+                relative=pixels-a
+                errors.extend(np.abs(relative[:,0]*direction[1]-relative[:,1]*direction[0])
+                              / max(np.linalg.norm(direction),1e-9))
             elif len(curve)==1:
                 errors.extend(np.linalg.norm(pixels-projected[0], axis=1))
             else:
@@ -126,7 +132,7 @@ def good_named(errors):
     return all(np.median(v)<=9 and max(v)<=20 for v in errors.values())
 
 
-def run(dest, manual=None):
+def run(dest, manual=None, improved=False):
     meta, groups, boxes = inputs()
     transforms = flows()
     require(all(t is not None for t in transforms.values()), "Broken flow chain; additional manual references required")
@@ -142,26 +148,39 @@ def run(dest, manual=None):
     auto = [matrix for _, matrix in load(Path("outputs/pnl-pilot-25s/A")).values()]
     seeds = [(i,np.array(auto[i-START])) for i in (1339,1352,1436,1447,1596,1604)
              if auto[i-START] is not None]
-    refs, diagnostics = {}, []
-    for anchor in ANCHORS:
-        selected = sorted(sorted(FIT,key=lambda i:abs(i-anchor))[:5])
-        refs[anchor], evidence = fit_reference(anchor,selected,labels,transforms,seeds)
-        diagnostics.append(evidence)
-        print(evidence,flush=True)
-    checks = {}
-    matrices = {}
-    reference_checks = {a:{i:named_errors(h @ transfer(transforms,i,a), g)
-                            for i,g in labels.items()} for a,h in refs.items()}
-    for i in FRAMES:
-        anchor = min(ANCHORS,key=lambda a:abs(i-a))
-        h = refs[anchor] @ transfer(transforms,i,anchor)
-        matrices[i] = h
-        if i in labels:
-            checks[i] = named_errors(h,labels[i])
-    # Reject stretches whose nearest held-out marking check disagrees. No automatic
-    # model is allowed to override a failed manual check.
-    held = sorted(set(labels)-set(FIT))
-    print("Held-out marking checks",[(i,good_named(checks[i]),round(max(max(v) for v in checks[i].values()),1)) for i in held],flush=True)
+    coverage = None
+    if improved:
+        from hybrid_coverage import Coverage, named_errors as coverage_errors
+        coverage = Coverage(labels, transforms, manual)
+        for i,image in images(meta):
+            coverage.choose(i,paint_map(image,boxes[i]))
+        coverage.plan()
+        refs = {a:h for a,h in coverage.refs.values()}
+        diagnostics = []
+        held = coverage.held
+        checks = {}
+        matrices = {}
+    else:
+        refs, diagnostics = {}, []
+        for anchor in ANCHORS:
+            selected = sorted(sorted(FIT,key=lambda i:abs(i-anchor))[:5])
+            refs[anchor], evidence = fit_reference(anchor,selected,labels,transforms,seeds)
+            diagnostics.append(evidence)
+            print(evidence,flush=True)
+        checks = {}
+        matrices = {}
+        reference_checks = {a:{i:named_errors(h @ transfer(transforms,i,a), g)
+                                for i,g in labels.items()} for a,h in refs.items()}
+        for i in FRAMES:
+            anchor = min(ANCHORS,key=lambda a:abs(i-a))
+            h = refs[anchor] @ transfer(transforms,i,anchor)
+            matrices[i] = h
+            if i in labels:
+                checks[i] = named_errors(h,labels[i])
+        # Reject stretches whose nearest held-out marking check disagrees. No automatic
+        # model is allowed to override a failed manual check.
+        held = sorted(set(labels)-set(FIT))
+        print("Held-out marking checks",[(i,good_named(checks[i]),round(max(max(v) for v in checks[i].values()),1)) for i in held],flush=True)
     summary=read(PILOT/"summary.json")
     require(summary["source_sha256"]==SOURCE and summary["frames"]==len(FRAMES), "Keeper pilot mismatch")
     people={i:[] for i in FRAMES}
@@ -175,39 +194,51 @@ def run(dest, manual=None):
     frame_rows=[]; positions=[]; exported={}
     try:
         for i, image in images(meta):
-            h=matrices[i]
-            nearest=min(held,key=lambda j:abs(i-j))
-            # Manual reference itself must also project all named features consistently.
-            reasons=[]
-            if not valid(h): reasons.append("orientation")
-            anchor=min(ANCHORS,key=lambda a:abs(i-a))
-            if abs(i-nearest)>30 or not good_named(reference_checks[anchor][nearest]): reasons.append("manual_check")
-            if i in checks and not good_named(checks[i]): reasons.append("named_markings")
-            paint=alignment(h,paint_map(image,boxes[i]))
-            if paint.get("reason") or paint.get("paint_within_10px",0)<.45: reasons.append("paint")
-            # Automatic estimates may only corroborate a manually supported solution.
-            automatic=auto[i-START]
-            if automatic is not None:
-                automatic=np.asarray(automatic,float)
-            agreement=None
-            if automatic is not None:
-                grid=np.array([[x,y] for x in range(200,1800,200) for y in (450,600,750,900)])
-                eye=project(grid,h)
-                keep=(np.abs(eye)<[52.5,34]).all(axis=1)
-                if keep.sum()>=4:
-                    delta=np.linalg.norm(eye[keep]-project(grid[keep],automatic),axis=1)
-                    if np.isfinite(delta).all():
-                        agreement=float(np.max(delta))
-            accepted=not reasons
-            method="manual_flow"
-            if accepted and agreement is not None and agreement <= .5 and valid(automatic):
-                auto_paint=alignment(automatic,paint_map(image,boxes[i]))
-                if (not auto_paint.get("reason") and auto_paint.get("paint_within_10px",0)>=.45
-                        and auto_paint["paint_median_px"] < paint["paint_median_px"]
-                        and (i not in labels or good_named(named_errors(automatic,labels[i])))):
-                    h=automatic
-                    paint=auto_paint
-                    method="corroborated_automatic"
+            if coverage is not None:
+                chosen, reasons, paint, method = coverage.result(i)
+                anchor=min(ANCHORS,key=lambda a:abs(i-a))
+                # Keep a diagnostic candidate for rejected-frame overlays only.
+                h=chosen if chosen is not None else next(iter(coverage.refs.values()))[1] @ transfer(
+                    transforms,i,next(iter(coverage.refs.values()))[0])
+                nearest=coverage.audit[i]["nearest"]
+                accepted=chosen is not None
+                agreement=None
+                if i in labels:
+                    checks[i]=coverage_errors(h,labels[i])
+            else:
+                h=matrices[i]
+                nearest=min(held,key=lambda j:abs(i-j))
+                # Manual reference itself must also project all named features consistently.
+                reasons=[]
+                if not valid(h): reasons.append("orientation")
+                anchor=min(ANCHORS,key=lambda a:abs(i-a))
+                if abs(i-nearest)>30 or not good_named(reference_checks[anchor][nearest]): reasons.append("manual_check")
+                if i in checks and not good_named(checks[i]): reasons.append("named_markings")
+                paint=alignment(h,paint_map(image,boxes[i]))
+                if paint.get("reason") or paint.get("paint_within_10px",0)<.45: reasons.append("paint")
+                # Automatic estimates may only corroborate a manually supported solution.
+                automatic=auto[i-START]
+                if automatic is not None:
+                    automatic=np.asarray(automatic,float)
+                agreement=None
+                if automatic is not None:
+                    grid=np.array([[x,y] for x in range(200,1800,200) for y in (450,600,750,900)])
+                    eye=project(grid,h)
+                    keep=(np.abs(eye)<[52.5,34]).all(axis=1)
+                    if keep.sum()>=4:
+                        delta=np.linalg.norm(eye[keep]-project(grid[keep],automatic),axis=1)
+                        if np.isfinite(delta).all():
+                            agreement=float(np.max(delta))
+                accepted=not reasons
+                method="manual_flow"
+                if accepted and agreement is not None and agreement <= .5 and valid(automatic):
+                    auto_paint=alignment(automatic,paint_map(image,boxes[i]))
+                    if (not auto_paint.get("reason") and auto_paint.get("paint_within_10px",0)>=.45
+                            and auto_paint["paint_median_px"] < paint["paint_median_px"]
+                            and (i not in labels or good_named(named_errors(automatic,labels[i])))):
+                        h=automatic
+                        paint=auto_paint
+                        method="corroborated_automatic"
             exported[str(i)]=h.tolist() if accepted else None
             panel=np.full((600,1920,3),(24,30,34),np.uint8)
             panel[45:582,:960]=cv2.resize(image,(960,537))
@@ -277,10 +308,12 @@ def run(dest, manual=None):
             writer.writeheader();writer.writerows(rows)
     save(dest/"homographies.json",exported)
     save(dest/"summary.json",dict(source_sha256=SOURCE,frames=len(FRAMES),accepted=sum(r["valid"] for r in frame_rows),
-         mapped=sum(r["mapped"] for r in frame_rows),reference_diagnostics=diagnostics,fit_frames=FIT,
+         mapped=sum(r["mapped"] for r in frame_rows),reference_diagnostics=diagnostics,fit_frames=coverage.fit if coverage is not None else FIT,
          held_out_checks={i:checks[i] for i in held},nominal_pitch_m=[105,68],
          automatic_policy="Automatic estimates accepted only with manual-flow agreement within 0.5 m on visible grid, improved paint score and named checks when available",
          inputs={"motion":sha256(MOTION),"manual":sha256(manual or READINGS),"players":sha256(PILOT/"players.csv")}))
+    if coverage is not None:
+        save(dest/"coverage_audit.json",dict(frames=coverage.audit,blends=coverage.blend_checks))
     print(read(dest/"summary.json")["accepted"],"/",len(FRAMES),"frames accepted")
 
 
@@ -288,9 +321,10 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir",type=Path,default=DEST)
     parser.add_argument("--manual",type=Path)
+    parser.add_argument("--coverage",action="store_true",help="Test forward, backward and combined references")
     args=parser.parse_args()
     require(not args.output_dir.exists(),"Choose a fresh output directory")
     with TemporaryDirectory(dir=args.output_dir.parent) as temp:
         folder=Path(temp)/"result";folder.mkdir()
-        run(folder,args.manual)
+        run(folder,args.manual,args.coverage)
         folder.rename(args.output_dir)

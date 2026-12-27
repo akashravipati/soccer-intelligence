@@ -10,6 +10,8 @@ Status key: Planned = no exercise verified; Practicing = attempted with guidance
 | Five-second statistics | Recompute coverage from pooled counts for one window. Explain why a mean hull can use fewer frames than a mean centroid. | Planned |
 | Keeper evaluation | Explain how 5/5 keeper assignments can coexist with 17 abstentions among 153 known teams. Identify one way same-recording kit examples could overstate transfer to another match. | Planned |
 | Visible team shape | Use the exported counts and hull areas to explain how an uncertain assignment, a missed player or a camera pan can change the apparent spread. Distinguish classification coverage from accuracy. | Planned |
+| Spatial validation and extrapolation | Explain how frame 1604 passed the median residual check with two errors above 400 px. Compare independent named markings on common accepted frames and account for each method's missing frames. [Audit](PITCH_COMPARISON.md) | Planned |
+| Automatic pitch calibration | Explain why ground projection uses columns 0, 1 and 3, and why forward image motion must be inverted for propagation. Compare coverage with held-out marking checks, then identify why low flow residuals can coexist with a wrong camera. [Pilot](PITCH_PILOT.md) | Planned |
 | Git/GitHub | Initialize locally, inspect diff/status and make a meaningful commit; explain local vs remote | Practicing |
 | Python environments | Explain isolation, inspect interpreter and dependency versions, reproduce setup | Practicing |
 | CV detection | Explain boxes, classes, confidence, input resolution and errors; manually annotate sample frames | Practicing |

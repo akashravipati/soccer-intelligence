@@ -2,6 +2,10 @@
 
 Last updated 2026-12-27.
 
+## December 27 — hybrid calibration coverage checkpoint
+
+Verified the expanded pilot at **248/279 frames (88.89%)**, 128 recovered and two previously accepted withheld. 3,360/3,680 player/keeper observations mapped. Named-feature gates unchanged; 17/19 selection gate frames pass, median 3.12 px, p95 13.14 px, maximum 17.66 px. Adjacent flow-compensated grid disagreement max 1.999 nominal m. Forward/backward candidates cover 228/176 frames, combinations 100; no direct automatic replacements qualified. Earlier 90%+ trials had continuity or independent marking failures. Final video and all 279 converted frames verified. Review `outputs/hybrid-coverage-reviewed-25s/playback.m4v`; priority editor frames 1479 and 1492 cover the 22-frame principal gap. Complete resume instructions, cache inventory, limitations and unfinished work in [session checkpoint](SESSION_CHECKPOINT.md).
+
 ## December 27 — hybrid tactical pitch pilot
 
 Reopened calibration for 120–145 s only. Reused the named audit readings (ten fitting frames, eight held-out gate frames), cached optical flow and reviewed keeper labels. Three reference fits at sampled frames 1352, 1474 and 1596 gave median residuals 2.28, 2.11 and 3.99 px. Four of eight held-out frames met the named-feature gate (per-feature median ≤9 px and worst ≤20 px). The final run used consistent reference-specific validation, accepted 122/279 frames (43.73%) and withheld 157. Mapped 1,859/3,680 player/keeper observations, including 46 keeper rows. No automatic candidate met the combined replacement criteria. All 279 composite frames and native-converted playback frames decoded at 11.159 FPS. Fifteen existing pitch tests passed, three optional local tests skipped.
@@ -34,6 +38,75 @@ The model inferred Team 1 defending left (green keeper at 14.97, 44.99 and 214.9
 Verified `outputs/team-shape-keepers-25s/visible_shape.mp4` at 279 frames, 11.159 FPS, 120–145 s. All 3,829 original frame, box and track keys matched. Of 23 detector keeper rows, six retained that role, nine became uncertain outfield assignments and eight became officials. Another 181 player rows became keeper estimates. The 187 total (117 Team 1 and 70 Team 2) are repeated observations, with 49 previously entering outfield geometry. Shape now uses 2,523/3,493 outfield rows. Reviewed frames 1395, 1524 and 1577. Missing tracks still cause gaps, including frames 1574–1576 and 1578. No imputation. CPU run including render and verification took 18.10 s. All 15 keeper, shape and person evaluation tests passed. The video, CSVs, evaluation and evidence remain local.
 
 **Decision** — Keep the baseline intact and use the keeper overlay for review on this recording only. Independent validation across kits and orientations remains open.
+
+## December 24 — goalkeeper labels in the visible shape pilot
+
+Regenerated `outputs/team-shape-25s/visible_shape.mp4` from the unchanged caches. All 23 goalkeeper observations were already excluded from outfield counts and shape, with unknown final teams. Fifteen still carried a cumulative outfield majority. Analytics now masks those labels on goalkeeper rows and draws a white diamond with `GK | Team unknown`. Vote counts remain historical diagnostics. No reliable goalkeeper team evidence is available.
+
+Verified all 279 video frames and reviewed edge and midfield examples. Both `frames.csv` and `teams.csv` match the previous run byte for byte. All 3,806 non-goalkeeper rows are unchanged. All five targeted tests passed. The previous output remains in `outputs/team-shape-25s-before-keeper-label/`.
+
+**Limitation** — The label follows the detector on each frame. Track 114 shows the green keeper as goalkeeper on frame 1523 and player on 1524, where the red assignment returns. Applying one role to the entire track would change existing outfield results and could propagate identity switches. No tracking or upstream classification was changed.
+
+## December 24 — visible team shape complete for the pilot
+
+**Decision** — Pause pitch calibration work. Retain dense PnLCalib as the preferred experimental model only. Its coordinates are unreliable and unused. This is an approximate, perspective-dependent description of visible tracked observations. No verified formations or physical distances.
+
+**Run** — `scripts/team_shape.py` reused the extended 120–145 s segment, D-p10-a80 and baseline cumulative team predictions. No new inference, calibration or annotations. Verified one video and 279 frame, 558 team-frame and 3,829 observation records under `outputs/team-shape-25s/`. Analysis took 0.036 s. Validation, analysis, rendering and readback took 15.68 s total.
+
+| Result | Team 1 | Team 2 |
+|---|---:|---:|
+| Assigned observations | 1,676 | 1,507 |
+| Mean assigned per frame | 6.01 | 5.40 |
+| Used for shape | 1,434 | 1,138 |
+| Frames with a hull | 253 | 182 |
+
+Both hulls were available on 166/279 frames. Of 3,665 player-coded rows, 3,183 had an assigned team (86.85%), 482 remained unknown and 611 assigned rows were uncertain. Shape used 2,572 rows (70.18%). The 141 referee and 23 goalkeeper labels were excluded. Offscreen players, missed detections, track changes and role errors can shift the visible center or shrink the hull. At 142.22 s a blue-shirted player appears labeled REF (track 148), so the cached role may incorrectly exclude that observation. This is a visual flag only.
+
+**Validation** — Four new tests passed. The Python suite ran 52 tests with 49 passing and three opt-in integration checks skipped. Independently matched every source row, normalized foot point, frame count, team centroid, axis standard deviation and available hull area against the exports using standard statistics and the existing SciPy installation for the hull cross-check. All 279 video frames decoded at the intended size and sample rate. Reviewed representative frames. Generated files remain ignored.
+
+**Next review** — Open `outputs/team-shape-25s/visible_shape.mp4` and compare the assigned and used counts before interpreting a change in shape. Keep calibration paused.
+
+## December 24 — earlier dense PnLCalib audit and Roboflow comparison
+
+The owner observed frequent misalignment and preferred dense when available. The proposed Roboflow follow-up below is paused.
+
+**Verified** — Native PnLCalib MPS results show dense 94/279 (33.69%) and sparse 132/279 (47.31%). Rechecked both weight hashes, 279 raw/camera cache pairs and dense video. The pinned CPU solver reproduced 106 estimates and 173 failures. Projection agreed within 5 × 10⁻¹¹ px. No confirmed integration bug. No line survived both endpoint thresholds. Insufficient direct landmarks caused 173/185 dense rejections. On 72/94 accepts there was no inlier outside the central ±10 m square. Among 128 approximate independent image readings on 11 accepted frames, 49/50 circle positions but only 6/30 penalty-area or goal positions aligned within 10 px. See local `outputs/pitch-audit-25s/audit.json`.
+
+**Implemented, pending native verification** — Roboflow acquisition and model/device checks, 32-point confidence cache, robust homographies, quality flags, synchronized B video and joint comparison on matched frames. Google Drive DNS failed and Torch import aborts here. No Roboflow weights, inference result, scores or video have been verified. 48 Python and 3 UI tests passed including a temporary mock-pose comparison with the real D/team rows. No previous experiments, detections or person annotations changed.
+
+### Initial optical-flow and integration checks
+
+**Verified here.** The [runbook](PITCH_PILOT.md) covers the pinned adapter, dense A, sparse B, caches, quality checks, two synchronized renderers and schema v2 import. Verified the extended source, D-p10-a80 and fixed team cache across 279 sampled frames (120–145 s), 76 IDs, 3,829 observations (3,665 outfield, 23 goalkeeper and 141 referee predictions). No player inference or association rerun. The manual calibration and private labels are unchanged.
+
+All 278 motion steps passed. Median inlier count 1,063.5, median inlier ratio 96.78%, median residual 0.170 px, maximum step median 0.673 px. Motion work took 4.92 s excluding decode and initial grayscale. Local scale ranged from 0.9887 to 1.0172. Across 25 direct SIFT checks spanning 11 steps each, median pair transfer residual was 0.45 px, maximum pair median 0.97 px. This supports a sparse trial. It establishes no absolute positioning accuracy or response to cuts.
+
+40 Python tests including local checks and 3 Node tests passed. The isolated interpreter also passed all 10 pitch tests. Real observation rows with simulated camera solutions and failures round-tripped through SQLite for both configurations. Repeat import added zero rows. Temporary codec test passed. No simulated results are pilot scores.
+
+The initial setup blockers were resolved by the owner's native run. See the audit above for current blockers.
+
+## December 24 — extended role-refinement experiment
+
+Completed the requested 317-second offline experiment in `scripts/refine_roles.py`. No new detector, embedding inference, association, pitch mapping or dependencies. All 62,655 human detections across 3,538 frames were retained. Both variants use namespaced D-p10-a80 IDs within [1339,1618) and frozen ByteTrack IDs elsewhere (full-recording D is unavailable). The baseline uses existing fixed team centroids, crop and voting logic across the full recording. The improved pass compares the torso to nearby grass, fits multiple detector-seeded special-role LAB prototypes (two goalkeeper, three referee), and uses 1.1-second track-local evidence with gap, displacement and color-change guards. Team voting resets on special-role interruptions. Reference labels were opened only after predictions were frozen; no label-driven threshold tuning.
+
+| Matched known-role metric | Baseline | Experimental |
+|---|---:|---:|
+| Accuracy (171) | 160/171 (93.57%) | 138/171 (80.70%) |
+| Outfield precision / recall | 93.08% / 100% | 99.15% / 78.38% |
+| Goalkeeper precision / recall | Undefined / 0% | 45.45% / 100% |
+| Referee precision / recall | 100% / 66.67% | 50.00% / 94.44% |
+| Raw team accuracy / coverage | 131/133 (98.50%) / 133/153 (86.93%) | 104/104 (100%) / 104/153 (67.97%) |
+| Cumulative team accuracy / coverage | 131/133 (98.50%) / 133/153 (86.93%) | 103/103 (100%) / 103/153 (67.32%) |
+
+Confusion matrices (rows true player, goalkeeper, referee; columns predicted player, goalkeeper, referee, unknown):
+
+- Baseline: [148,0,0,0]; [5,0,0,0]; [6,0,12,0].
+- Experimental: [116,6,17,9]; [0,5,0,0]; [1,0,17,0].
+
+Ten of eleven original errors recovered through color (five keepers, five referees); the occluded referee at 255 seconds remains missed. Thirty-two previously correct outfield labels were lost, including 23 incorrectly reassigned and nine abstentions. Direct color caused 15 false reassignments, history caused eight and nine historical conflicts abstained. One referee prototype is strongly red in LAB (a* +34.3), indicating possible detector-seed contamination. Color distances also compare locally masked features against team centers derived with the original mask. Both issues warrant review before using these predictions downstream. Team accuracy among assigned improves at substantial coverage cost. The full-recording baseline team scores are a new comparable replay of existing classification logic; the original saved team score used only two frames with team predictions. Detection boxes and matching are identical.
+
+Timing on CPU: shared validation/decode/feature extraction 42.83 s, baseline voting 0.53 s, prototype fitting/refinement/voting 1.75 s, 45.61 s before rendering and 61.59 s total. Both videos were verified at 279 frames (120–145 s). Outputs are local under `outputs/role-refinement-extended/` (`roles.csv`, `metrics.json`, `baseline.mp4`, `improved.mp4`). Synthetic foreground/background and prototype checks passed. All 62,655 output detection keys are unique.
+
+**Decision:** retain the December 23 baseline. The experimental refinement fails the overall accuracy comparison despite markedly better special-role recall. Next review detector-seeded prototype purity and consistent feature representations before designing a conservative role gate, using the frozen results. Additional annotation remains deferred until needed for a specific validation.
 
 ## Session handoff — 2026-12-23
 
@@ -633,3 +706,7 @@ No existing offline stitcher was found in the project. The pilot reuses installe
 The conservative pilot used an 11-sample maximum gap (~0.99 s), cosine similarity ≥0.86, combined-cost limit 0.60 and ambiguity margin ≥0.05. On 111 frames, it evaluated 75 chronological pairs, rejected 16 for predicted-role conflicts and accepted one link: track 106→110, with a one-sample (~0.09 s) gap, cosine 0.863, 72.1 px raw endpoint displacement versus 38.6 px after GMC and a 1.11-box-height residual. The unique ID count changed from 40 to 39 while all 2,079 observations and original IDs were preserved. Median observed duration changed from 4.346 s to 4.839 s; missing samples within stitched spans changed from 211 to 212. These are descriptive results, not measured identity accuracy. A more permissive earlier pass proposed a player-to-referee merge (110→111); this motivated the role-conflict abstention. The assumed pixel-motion allowance remains uncalibrated.
 
 Outputs are under ignored `outputs/phase4.5b-stitch-D-p10-a80-role-safe/`: `stitched_tracks.csv` retains original IDs alongside stitched IDs, `merge_proposals.csv` records accepted and rejected candidates with evidence, `metrics.json` summarizes decisions and continuity, and `annotated_stitched.mp4` was read back as 111 frames. Six focused regression tests pass for GMC composition, appearance normalization, temporal ordering, role-conflict detection, ambiguity rejection and one-to-one chaining.
+
+### December 24 — pretrained pitch calibration research
+
+Research completed. Recommend PnLCalib single-view keypoint/line networks, with Roboflow Sports local YOLOv8 pitch detector as fallback. Public PnLCalib release lists both 253 MB weights and explicit CC BY 4.0 weight terms. MPS compatibility and performance require native verification. Reuse existing optical-flow propagation with automatic re-anchors and quality gates, testing 120–145 s of `data/match_extended.mov`. See [research and integration plan](RESEARCH.md#automatic-pitch-calibration-shortlist--2026-12-24). No implementation or experiments started.

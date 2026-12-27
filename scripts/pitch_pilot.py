@@ -87,3 +87,42 @@ def inputs():
 
 def images(metrics):
     yield from sampled_images(metrics, START, END)
+
+
+def field_gray(image):
+    # Suppress distant stands/sky. Keep white markings and small occlusions inside turf.
+    reduced = cv2.resize(image, None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA)
+    green = cv2.inRange(cv2.cvtColor(reduced, cv2.COLOR_BGR2HSV), (22, 35, 22), (90, 255, 255))
+    turf = cv2.morphologyEx(green, cv2.MORPH_CLOSE, np.ones((19, 19), np.uint8))
+    # Smooth transitions avoid introducing trackable artificial mask edges.
+    alpha = cv2.GaussianBlur(turf, (31, 31), 8).astype(float) / 255
+    return np.uint8(cv2.cvtColor(reduced, cv2.COLOR_BGR2GRAY) * alpha)
+
+
+def flow_cache(metrics, boxes):
+    def calculate():
+        result = {}
+        previous = None
+        for i, image in images(metrics):
+            start = perf_counter()
+            gray = field_gray(image)
+            if previous is not None:
+                transform, stats = motion_step(previous, gray, boxes[i-1], .5, .5)
+                result[str(i)] = dict(stats, transform=transform, seconds=perf_counter()-start)
+            previous = gray
+            if (i-START+1) % 50 == 0:
+                print(f"Motion {i-START+1}/{len(FRAMES)}", flush=True)
+        return result
+
+    key = [SOURCE, START, END, sha256(DETECT/"detections.csv"),
+           sha256(Path(__file__)), sha256(Path(__file__).with_name("map_pitch.py")), cv2.__version__]
+    data = cached(CACHE/"motion.json", key, calculate)
+    require(set(map(int, data)) == set(FRAMES[1:]), "Incomplete motion cache")
+    return {int(i): row for i, row in data.items()}
+
+
+if __name__ == "__main__":
+    meta, groups, boxes = inputs()
+    print(f"Verified {sum(map(len, groups.values()))} observations", flush=True)
+    flow = flow_cache(meta, boxes)
+    print("Accepted motion steps", sum(s["accepted"] for s in flow.values()), "/", len(flow))

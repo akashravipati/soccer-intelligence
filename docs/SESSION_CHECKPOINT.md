@@ -1,0 +1,101 @@
+# Session checkpoint — December 27, 2026
+
+## Current objective
+
+Improve the reviewed hybrid calibration from commit e882c35 on the existing 120–145 s pilot (sampled frames 1339–1617 inclusive, stride 3, 11.158771 FPS). The owner visually confirmed the 122/279 accepted baseline frames. Target at least 90% supported coverage while retaining the original marking thresholds and preserving spatial continuity. Keep the existing keeper-aware pilot detections, team labels and video sampling. No new models or full-recording calibration.
+
+## Completed and verified
+
+- Original rejection audit: 148 frames failed the nearby manual check alone and nine failed both the nearby check and their own named markings. All 278 optical-flow steps were accepted in the existing cache. The original accepted regions were 1339–1403, 1424–1446 and 1502–1535.
+- Tested forward and backward propagation from local two-, three- and five-reading fits and a global fit. Existing fits alone could not pass the four critical original check frames. Reused the existing motion and automatic PnLCalib/Roboflow calibration caches. Additional local references and named visual readings were selected on the cached source previews. These are manually estimated image points, with no surveyed field dimensions.
+- Added horizon-aware projected line checking for visible boundary segments. A projected segment crossing the camera horizon had previously produced misleading endpoint-to-segment errors. Verified the corrected geometry on the actual near-touchline samples. Also corrected several front-post readings after zooming the source.
+- Combined nearby reference homographies after normalizing their common-frame projections. The accepted blend at check 1498 is recorded in the final coverage audit. Added an offline sequence selection pass that maximizes coverage while limiting adjacent flow-compensated grid disagreement to 2 nominal metres. Both automatic models were checked, with zero direct automatic replacements meeting all requirements.
+- Final conservative output: **248/279 frames (88.89%)**, up from 122/279 (43.73%). Recovered 128 previously withheld frames and withheld two previously accepted frames under the expanded evidence. 3,360/3,680 player/keeper observations mapped, including 157 keeper rows. All 17 displayed gate frames passed the existing named-feature thresholds (per-feature median <=9 px, worst <=20 px). There were 19 held-out-from-fit gate frames, with 1479 and 1492 withheld. Across accepted gate readings, median 3.12 px, p95 13.14 px, maximum 17.66 px. Adjacent accepted flow-compensated grid disagreement p95 1.10 nominal m, maximum 1.999 m across 237 adjacent pairs. These are selection gates, not an independent accuracy test.
+- Verified all 279 rendered frames and all 279 native-converted playback frames at 11.159 FPS. Validated frame/position linkage, no mapped rows on withheld frames, bounds, gate errors and continuity. Existing pitch suite: 15 passed, three optional local tests skipped. Editor JavaScript syntax checked.
+
+## Experiments and failed approaches
+
+| Experiment | Result |
+|---|---|
+| Original hybrid baseline | 122/279, approved visually |
+| Existing references in both directions | Same four critical original marking checks failed, so motion propagation alone is insufficient |
+| Expanded references and blend, local selection | 253/279 marking-gated, but adjacent transfer disagreements up to 7.58 nominal m |
+| Continuity-aware selection | 252/279 (90.32%) before expanded spot checks |
+| Five additional manual spot checks | Initially 2/5 passed; zoomed source rereading and visible boundary checks gave 4/5, with 1479 failing (near-touchline median 68.4 px). These were added as gates |
+| Added two targeted local reference frames | 255/279 (91.40%), but another three independent-from-selection spot checks at 1492, 1550, 1582 failed. The far post at 1582 disagreed by 49.7 px; the first two failures were much smaller |
+| All accumulated checks and continuity gate | **248/279 (88.89%)**. This is the recommended review, pending owner validation. Earlier 90%+ versions are experimental |
+| Last targeted reference at 1494 | Two candidate fits evaluated; still no passing 1492 candidate. Cache saved. No extra video generated; final reviewed output remains 248/279 |
+
+All thresholds remain in force. The final gate set includes checks that were previously independent and later used to select candidates, so a fresh held-out evaluation is still needed. No genuinely unobservable interval has been established. Visible field markings remain in the principal rejected span. The evidence indicates recoverable calibration uncertainty, model geometry or annotation error, and possible local projection distortion rather than an optical-flow outage.
+
+## Files created or modified in this session
+
+- `scripts/hybrid_coverage.py` — multiple reference fitting/cache reuse, named boundary checks, reference blends, per-frame gate candidates, continuity-aware selection.
+- `scripts/hybrid_pitch.py` — optional `--coverage` pipeline using existing renderer and nominal pitch; retains original mode. Added boundary-line fitting.
+- `scripts/validate_hybrid_coverage.py` — validates actual exported video, matrices, positions and gate coverage; writes `validation.json`.
+- `scripts/calibration_editor.html`, `scripts/prepare_calibration_editor.py` — full-frame editor, priority-frame dropdown labels, fit/reference checkbox, JSON import/export including fit set.
+- `docs/SESSION_CHECKPOINT.md`, `docs/PROGRESS_TRACKER.md` — resumable state. Other documentation and calibration/database implementation changes that existed before this coverage session are older working-tree changes, preserved in the requested checkpoint. They have not all been revalidated this session.
+
+## Local artifacts and caches (Git-ignored)
+
+| Path | Contents |
+|---|---|
+| `outputs/hybrid-coverage-reviewed-25s/` | **Recommended final review**. `playback.m4v`, `review.mp4`, `frames.csv`, `positions.csv`, `homographies.json`, `coverage_audit.json`, `summary.json`, `validation.json`, marking overlays |
+| `outputs/hybrid-coverage-editor/editor.html` | Ready-to-use full-frame manual editor, preloaded with accumulated readings and priority 1479, 1492 |
+| `outputs/hybrid-coverage-cache/all-checks-manual.json` | Exact inputs for recommended review. Preserve this file and all its parent manual/cache files |
+| `outputs/hybrid-coverage-cache/last-manual.json` | Latest additional attempted 1494 fit, not adopted; candidate cache present |
+| `outputs/hybrid-coverage-cache/` | All intermediate manual packages and reference fit JSONs. Parent packages and cache hashes enable reuse. Do not delete |
+| `outputs/hybrid-coverage-25s/` | Intermediate 253-frame experiment, discontinuous |
+| `outputs/hybrid-coverage-continuous-25s/` | Intermediate 252-frame continuous experiment |
+| `outputs/hybrid-coverage-validated-25s/` | Intermediate 240-frame experiment |
+| `outputs/hybrid-coverage-final-25s/` | Intermediate 255-frame result, superseded by all-checks review |
+| `outputs/hybrid-pitch-review-25s/` | Original visually approved 122-frame baseline |
+| `outputs/pitch-cache-25s/motion.json`, `flow_audit.json` | Original flow and audits |
+| `outputs/pitch-audit-25s/markings.json`, `views/` | Original approximate named landmark data and previews |
+| `outputs/pnl-pilot-25s/A/`, `outputs/pitch-comparison-25s/B/` | Existing automatic homographies |
+| `outputs/keeper-context-review/`, `outputs/team-shape-keepers-25s/` | Cached source previews and reviewed role/team observations |
+| `outputs/pnl-env/bin/python` | Existing Python environment with SciPy 1.18.1, OpenCV 5.1.0 and NumPy 2.5.5; use for hybrid tasks |
+
+All source footage, private readings, player outputs, model weights, preview images and videos remain ignored by Git. Keep the local outputs tree intact across sessions.
+
+## Exact commands to resume
+
+Use Terminal from the project root.
+
+```bash
+cd /Users/akashravipati/Projects/soccer-intelligence
+open outputs/hybrid-coverage-reviewed-25s/playback.m4v
+outputs/pnl-env/bin/python scripts/validate_hybrid_coverage.py outputs/hybrid-coverage-reviewed-25s --manual outputs/hybrid-coverage-cache/all-checks-manual.json
+open outputs/hybrid-coverage-editor/editor.html
+```
+
+Regenerate the current review from the existing caches into a fresh directory, if necessary:
+
+```bash
+outputs/pnl-env/bin/python -u scripts/hybrid_pitch.py --coverage --manual outputs/hybrid-coverage-cache/all-checks-manual.json --output-dir outputs/hybrid-coverage-rerun
+outputs/pnl-env/bin/python scripts/validate_hybrid_coverage.py outputs/hybrid-coverage-rerun --manual outputs/hybrid-coverage-cache/all-checks-manual.json
+avconvert --source outputs/hybrid-coverage-rerun/review.mp4 --preset PresetHighestQuality --output outputs/hybrid-coverage-rerun/playback.m4v
+```
+
+Rebuild the editor if needed:
+
+```bash
+outputs/pnl-env/bin/python scripts/prepare_calibration_editor.py --manual outputs/hybrid-coverage-cache/all-checks-manual.json --priority 1479 1492 --output-dir outputs/hybrid-coverage-editor
+```
+
+After owner edits and downloads an updated JSON file (using a new filename/path and fresh output directory):
+
+```bash
+outputs/pnl-env/bin/python -u scripts/hybrid_pitch.py --coverage --manual ~/Downloads/pitch-references.json --output-dir outputs/hybrid-owner-refined-25s
+outputs/pnl-env/bin/python scripts/validate_hybrid_coverage.py outputs/hybrid-owner-refined-25s --manual ~/Downloads/pitch-references.json
+avconvert --source outputs/hybrid-owner-refined-25s/review.mp4 --preset PresetHighestQuality --output outputs/hybrid-owner-refined-25s/playback.m4v
+open outputs/hybrid-owner-refined-25s/playback.m4v
+```
+
+The editor export is standalone and may refit the selected reference frames; the exact current manual package uses parent fit caches. Use a new output directory to preserve earlier experiments. Expensive stages have completed, so no active background computation remains.
+
+## Next concrete development step / unfinished work
+
+1. Ask owner to review the recommended video and use the editor at frames 1479 (~132.54 s) and 1492 (~133.71 s). These are the two critical gate failures in the contiguous 1474–1495 gap (22 of 31 withheld frames). Carefully verify front post bases, near penalty-box corner, halfway/circle and near-touchline samples. Add clear far-side landmarks when visible. Keep these as validation frames initially; if promoted to fitting, add fresh neighboring validation frames. The editor supports the fitting checkbox.
+2. Refit on corrected evidence and re-run continuity-aware selection. Four additional accepted frames are needed to reach >=252/279 (90.32%). Do not relax gates. The other nine withheld frames are isolated, including one continuity failure at 1447.
+3. Reserve additional source-view readings for a genuinely independent final check and owner visual review. The current output remains a provisional calibration review. Field length/width are assumed 105 × 68 m and remain unverified. Clipped feet, occlusion, homography extrapolation and virtual camera distortion can still cause position error. No physical-spacing approval or full-recording calibration yet.

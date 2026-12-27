@@ -129,7 +129,7 @@ def connect(path):
                     statement = ""
             require(not statement.strip(), "Incomplete schema SQL")
         else:
-            require(version == 1, f"Unsupported schema version {version}")
+            require(version in (1, 2), f"Unsupported schema version {version}")
         db.commit()
     except BaseException:
         db.close()
@@ -233,13 +233,27 @@ def import_tracking(db, directory, detection):
     parent, previous_hashes, dm, detections = detection
     hashes = artifacts(directory, "tracks.csv", "track_summary.csv")
     metrics = load_json(directory / "metrics.json")
-    validate_hashes(metrics, {"phase1_metrics_sha256": previous_hashes["metrics.json"],
-                             "phase1_detections_sha256": previous_hashes["detections.csv"],
-                             "source_sha256": dm["source_sha256"], "model_sha256": dm["model_sha256"],
-                             "detection_device": dm["device_actual"]})
-    require(metrics["processed_frames"] == metrics["verified_frames_per_output_video"] == dm["processed_frames"]
-            and all(dm[k] == v for k, v in metrics["detection_configuration"].items()),
-            "Tracking sampling configuration mismatch")
+    replay = "provenance" in metrics
+    common = {"phase1_metrics_sha256": previous_hashes["metrics.json"],
+              "phase1_detections_sha256": previous_hashes["detections.csv"],
+              "source_sha256": dm["source_sha256"]}
+    if replay:
+        validate_hashes(metrics["provenance"], {**common, **{k: dm[k] for k in
+                                                          ("output_size", "output_fps", "sample_stride")}})
+        start, end = metrics["start_frame"], metrics["end_frame_exclusive"]
+        require(0 <= start < end <= dm["processed_frames"] and end-start == metrics["processed_frames"]
+                and metrics["tracks_csv_sha256"] == hashes["tracks.csv"], "Invalid replay scope or tracks")
+        counts_by_class = {dm["classes"][k]: v for k, v in metrics["associated_boxes_by_class_id"].items()}
+        minimum = 3  # frozen tracking_experiments.py summary contract
+    else:
+        validate_hashes(metrics, {**common, "model_sha256": dm["model_sha256"],
+                                 "detection_device": dm["device_actual"]})
+        start, end = 0, dm["processed_frames"]
+        require(metrics["processed_frames"] == metrics["verified_frames_per_output_video"] == end
+                and all(dm[k] == v for k, v in metrics["detection_configuration"].items()),
+                "Tracking sampling configuration mismatch")
+        counts_by_class = metrics["tracked_boxes_by_class"]
+        minimum = metrics["temporal_filter"]["minimum_observations"]
     identifier = run_id("tracking", parent, hashes)
     scope = {"tracking_run_id": identifier}
     one(db, "tracking_runs", {**metadata_row(identifier, hashes, metrics), "detection_run_id": parent},
@@ -252,6 +266,7 @@ def import_tracking(db, directory, detection):
     for row in rows:
         index = int(row["detection_row"])
         require(1 <= index <= len(detections), "Tracking detection row outside cache")
+        require(start <= int(row["output_frame"]) < end, "Track outside run")
         original = detections[index - 1]
         require(all(real(row[k]) == real(original[k]) for k in
                     ("output_frame", "source_frame", "timestamp_ms", "class_id", "confidence"))
@@ -264,7 +279,7 @@ def import_tracking(db, directory, detection):
                           "detection_run_id": parent, "detection_row": index,
                           **{k: real(row[k]) for k in BOX}})
     require(len(rows) == metrics["associated_boxes"] and len(groups) == metrics["unique_track_ids"]
-            and Counter(r["class"] for r in rows) == Counter(metrics["tracked_boxes_by_class"]),
+            and Counter(r["class"] for r in rows) == Counter(counts_by_class),
             "Tracking counts differ from metrics")
     summaries = checked_index(read_csv(directory / "track_summary.csv"), ("track_id",))
     require(len(summaries) == len(groups), "Track summary count mismatch")
@@ -277,7 +292,7 @@ def import_tracking(db, directory, detection):
         centers_x = [(real(r["x1"]) + real(r["x2"])) / 2 for r in observations]
         centers_y = [(real(r["y1"]) + real(r["y2"])) / 2 for r in observations]
         require(all(flag(r["retained_by_temporal_filter"]) == retained for r in observations)
-                and retained == int(len(frames) >= metrics["temporal_filter"]["minimum_observations"])
+                and retained == int(len(frames) >= minimum)
                 and len(frames) == int(summary["observations"])
                 and (frames[0], frames[-1]) == (int(summary["first_frame"]), int(summary["last_frame"]))
                 and len(gaps) == int(summary["gap_count"])
@@ -312,6 +327,12 @@ def optional_text(value):
     return value or None
 
 
+def same_window(metrics, parent):
+    return (metrics["processed_frames"] == parent["processed_frames"]
+            and all(metrics.get(k, default) == parent.get(k, default)
+                    for k, default in (("start_frame", 0), ("end_frame_exclusive", parent["processed_frames"]))))
+
+
 def import_classification(db, directory, detection, tracking, match_id, slots):
     parent, previous_hashes, _, tracks = tracking
     _, dh, dm, _ = detection
@@ -322,7 +343,7 @@ def import_classification(db, directory, detection, tracking, match_id, slots):
                              "phase2_metrics_sha256": previous_hashes["metrics.json"],
                              "phase2_tracks_sha256": previous_hashes["tracks.csv"],
                              "source_sha256": dm["source_sha256"], "model_sha256": dm["model_sha256"]})
-    require(metrics["processed_frames"] == dm["processed_frames"]
+    require(same_window(metrics, tracking[2])
             and metrics["output_size"] == dm["output_size"]
             and math.isclose(metrics["output_fps"], dm["output_fps"]), "Classification geometry mismatch")
     identifier = run_id("classification", parent, hashes)
@@ -373,7 +394,7 @@ def import_mapping(db, directory, config_path, detection, classification):
                              "phase3a_predictions_sha256": previous_hashes["team_predictions.csv"],
                              "calibration_config_sha256": hashes["calibration_config"],
                              "source_sha256": dm["source_sha256"]})
-    require(metrics["processed_frames"] == dm["processed_frames"]
+    require(same_window(metrics, classification[2])
             and config["source_sha256"] == dm["source_sha256"]
             and config["sampling_stride"] == dm["sample_stride"]
             and config["image_size"] == dm["output_size"]
@@ -391,16 +412,30 @@ def import_mapping(db, directory, config_path, detection, classification):
     calibration = read_csv(directory / "calibration_frames.csv")
     matrices = load_json(directory / "homographies.json")
     frames = {int(row["output_frame"]): row for row in calibration}
-    require(len(frames) == len(calibration) == len(matrices) == dm["processed_frames"]
-            and set(frames) == set(range(len(matrices))), "Calibration frames do not cover sampled clip")
+    start = metrics.get("start_frame", 0)
+    require(len(frames) == len(calibration) == len(matrices) == metrics["processed_frames"]
+            and set(frames) == set(range(start, start+len(matrices))), "Calibration frames do not cover sampled clip")
     calibration_records = []
-    for i, matrix in enumerate(matrices):
+    automatic = config.get("upstream") is not None
+    if automatic:
+        require(db.execute("PRAGMA user_version").fetchone()[0] >= 2,
+                "Use a fresh schema v2 pilot database for automatic calibration")
+    for i, matrix in enumerate(matrices, start):
         if matrix is not None:
             require(len(matrix) == 3 and all(len(r) == 3 for r in matrix), "Invalid homography shape")
             for line in matrix:
                 for v in line:
                     real(v)
-        calibration_records.append({**scope, "frame_index": i,
+        quality = {}
+        if automatic:
+            row = frames[i]
+            require(int(row["source_frame"]) == i*dm["sample_stride"] and
+                    abs(real(row["timestamp_ms"])-i*1000/dm["output_fps"]) <= .001 and
+                    flag(row["valid"]) == (matrix is not None) and
+                    (row["confidence_band"] == "unavailable") == (matrix is None) and
+                    bool(row["reason"]) == (matrix is None), "Automatic calibration quality mismatch")
+            quality = dict(confidence_band=row["confidence_band"], rejection_reason=row["reason"] or None)
+        calibration_records.append({**scope, **quality, "frame_index": i,
                                     **typed_fields(frames[i], (
                                         (str, "status"), (int, "anchor_distance_frames"),
                                         (optional_int, "nearest_check_frame matches inliers"),
@@ -420,6 +455,10 @@ def import_mapping(db, directory, config_path, detection, classification):
     sw, sh = dm["source_size"]
     for row in rows:
         frame = int(row["output_frame"])
+        if automatic:
+            require(row["calibration_confidence"] == frames[frame]["confidence_band"]
+                    and row["calibration_reason"] == frames[frame]["reason"]
+                    and row["calibration_valid"] == frames[frame]["valid"], "Inconsistent position quality")
         px, py = real(row["pixel_x"]), real(row["pixel_y"])
         clipped = py >= height - 1 or real(row["det_x1"]) <= 1 or real(row["det_x2"]) >= width - 1
         require(row["calibration_status"] == frames[frame]["status"]
@@ -431,7 +470,7 @@ def import_mapping(db, directory, config_path, detection, classification):
                 "Position geometry or calibration status differs")
         if row["pitch_x_m"] and row["pitch_y_m"]:
             x, y = real(row["pitch_x_m"]), real(row["pitch_y_m"])
-            matrix = matrices[frame]
+            matrix = matrices[frame-start]
             require(matrix is not None, "Mapped position is missing its homography")
             projected = [sum(a*b for a, b in zip(line, (px, py, 1))) for line in matrix]
             require(abs(projected[2]) > 1e-8 and math.isclose(x, projected[0]/projected[2], abs_tol=1e-8)

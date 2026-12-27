@@ -1,6 +1,6 @@
 # Proposed architecture
 
-Status: Phase 1 detection path verified on the target Mac. Phase 2 cached-detection ByteTrack path verified on the target Mac, with native CPU association and lap 0.5.14. Phase 3A fixed team-color clustering and causal vote aggregation verified on the newer match clip. Phase 3B goalkeeper-role refinement and manual moving-camera pitch mapping verified on the newer match clip. Phase 4 SQLite schema and cache ETL verified on both source clips. Phase 4.5B replay and appearance-cache tools implemented; frozen A, nine motion-only short replays and D SoccerNet OSNet MPS replay verified; threshold sweep and full-length execution pending. Tactical analytics are temporarily postponed.
+Status: Phase 1 detection path verified on the target Mac. Phase 2 cached-detection ByteTrack path verified on the target Mac, with native CPU association and lap 0.5.14. Phase 3A fixed team-color clustering and causal vote aggregation verified on the newer match clip. Phase 3B goalkeeper-role refinement and manual moving-camera pitch mapping verified on the newer match clip. Phase 4 SQLite schema and cache ETL verified on both source clips. Phase 4.5B replay and appearance-cache tools implemented; frozen A, nine motion-only short replays and D SoccerNet OSNet MPS replay verified; threshold sweep complete, full-length candidate evaluation pending. The visible outfield pilot uses normalized image coordinates. Physical pitch metrics remain deferred.
 
 ## Hybrid tactical pitch calibration
 
@@ -36,6 +36,14 @@ With `--keeper-context`, `keeper_context.py` reads the cached baseline predictio
 A local fragment ends after a gap above four samples or a jump above 125 preview pixels. Repeated, stable goal proximity and keeper colors plus detector support establish kit examples. Other near-goal fragments require corroboration from a separate interval. When a goal is cropped or a keeper has advanced, require a distinct kit match against examples from at least two tracks on that end and sustained outer-quartile position among at least four reliable outfield observations. Very brief glimpses require consistent color and close spatial support within 0.3 s of a goal-supported fragment. Same-end competition prevents assignment. Strong local outfield or official evidence can overturn an isolated detector keeper label. Missing boxes remain missing.
 
 The renderer keeps the original detector class and track key. The final keeper team comes from the defended end, with low or moderate confidence as a qualitative flag. Keeper rows mask outfield labels and never enter counts, offsets or geometry. The baseline cache and votes are unchanged. `evaluate_keepers.py` applies decisions to the ten-frame package after inference and checks the original matching and baseline before reporting scores.
+
+## Automatic pitch pilot
+
+[Runbook and evidence](PITCH_PILOT.md). The Phase 3B manual path remains intact. `pitch_pilot.py` verifies source and sampled D/team lineage and caches masked optical flow. `pnl_model.py` isolates the pinned upstream networks and per-frame CPU camera solver. `pitch_geometry.py` gates fresh estimates and propagates accepted ones causally. `calibrate_pilot.py` shares neural evidence across A/B, with sparse access by request only. `pitch_report.py` preserves role and vote fields, maps detector feet, renders and exports for SQLite. `check_pitch_flow.py` independently matches anchor images. No persistent identities or tactical aggregates required.
+
+### Dense comparison
+
+[Audit and comparison contract](PITCH_COMPARISON.md). Frozen dense A is read in place. `audit_pnl.py` verifies upstream CPU solves and projection parity from cached evidence. `rf_pitch_model.py` isolates acquisition, MPS inference and full-resolution scored landmark caches. `rf_pitch_geometry.py` fits a ground-to-image homography using pixel RANSAC and inverts only validated estimates. `compare_pitch.py` reuses the exact D/team observations, motion diagnostics, report and renderer. It writes only the new B video. `pitch_checks.py` measures named field-feature alignment and matched-frame comparisons after fitting. Local visual readings never enter fitting or gates. Private inputs and outputs remain ignored.
 
 ## Stack
 
@@ -107,6 +115,10 @@ The extended-recording adapter accepts verified tracking replay windows, retains
 The 25-second D-p10-a80 team run subsequently completed. `scripts/identity_registry.py` introduces a downstream chronological registry of anonymous identities, with 10 outfield slots and one reserved keeper slot per team, plus a separate official pool. It uses raw and cumulative team evidence and cached OSNet similarity with explicit abstention, checks competing candidates across each frame, and reserves current track owners. Identity history references immutable embedding rows and stores the normalized appearance mean, last measured box bottom-center, timestamp and visibility. Keeper team labels require separately verified evidence (`--keeper-team TRACK_ID=team_1` or `team_2`); the default run leaves them unknown. Thresholds (0.86 reacquisition, 0.05 ambiguity margin, 0.78 novelty cutoff and 0.80 continuation) are exploratory. The initial run retained 49.49% identity coverage and increased internal missing samples on matched support; review before further use. Source D IDs, team predictions, decisions and final registry state are exported.
 
 Independent registry options add a three-observation initialization gate, recent raw team evidence for matching existing missing identities, or short uncertain continuity on an already bound track. The continuity variant is selected for visual review because it preserves all original assigned observations and recovers 94 additional rows. The bridge uses stricter appearance evidence against the prototype and previous observation, a two-sample age limit and a measured image-space displacement guard. Bridged and historical-only observations do not update appearance prototypes. All options preserve unknown states and roster limits. Identity accuracy remains unmeasured.
+
+## Extended role refinement (experimental)
+
+`scripts/refine_roles.py` uses local background contrast to preserve green/yellow kit evidence, fits multiple special-role prototypes from detector outputs, and uses short track-local history with explicit abstention. It keeps source detection rows and uses namespaced cached tracking IDs. The first full-recording evaluation recovered special roles but substantially reduced outfield recall and team coverage. Retain original detector roles and team classification as the working baseline. See the December 24 progress entry.
 
 ## Phase 3B role and spatial implementation
 

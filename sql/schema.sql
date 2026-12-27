@@ -1,4 +1,4 @@
--- Schema v1. All timestamps are clip-relative milliseconds. Pixel boxes are
+-- Schema v2. All timestamps are clip-relative milliseconds. Pixel boxes are
 -- resized detection-image coordinates; source dimensions permit conversion.
 -- Execute with PRAGMA foreign_keys = ON.
 CREATE TABLE matches (
@@ -184,7 +184,9 @@ CREATE TABLE mapping_runs (
 CREATE TABLE calibration_frames (
     mapping_run_id TEXT NOT NULL REFERENCES mapping_runs(run_id),
     frame_index INTEGER NOT NULL CHECK (frame_index >= 0),
-    status TEXT NOT NULL CHECK (status IN ('manual_reference','propagated_estimate','unavailable_motion','failed_nearby_field_check')),
+    status TEXT NOT NULL CHECK (status IN ('manual_reference','automatic_reference','propagated_estimate','unavailable_calibration','unavailable_motion','failed_nearby_field_check')),
+    confidence_band TEXT CHECK (confidence_band IN ('moderate','low','unavailable')),
+    rejection_reason TEXT,
     anchor_distance_frames INTEGER NOT NULL CHECK (anchor_distance_frames >= 0),
     nearest_check_frame INTEGER,
     center_x_px REAL, center_y_px REAL,
@@ -197,7 +199,7 @@ CREATE TABLE calibration_frames (
     accepted INTEGER CHECK (accepted IN (0, 1)),
     homography_json TEXT CHECK (json_valid(homography_json)),
     PRIMARY KEY (mapping_run_id, frame_index),
-    CHECK ((status = 'unavailable_motion') = (homography_json IS NULL))
+    CHECK ((status IN ('unavailable_motion','unavailable_calibration')) = (homography_json IS NULL))
 ) STRICT;
 CREATE TABLE positions (
     mapping_run_id TEXT NOT NULL,
@@ -271,4 +273,4 @@ SELECT d.match_id, o.tracking_run_id, o.track_id, o.frame_index,
 FROM track_observations o
 JOIN tracks t USING (tracking_run_id, track_id)
 JOIN detection_details d USING (detection_run_id, detection_row, frame_index);
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;
