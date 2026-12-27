@@ -2,6 +2,19 @@
 
 A local-first soccer video intelligence project by a Purdue undergraduate studying Data Science and Applied Statistics, drawing on semi-professional refereeing experience.
 
+## Full recording dashboard
+
+Open the offline report with `open outputs/extended-shape/dashboard.html`. It covers all 317.06 s at 11.1588 FPS. Drag the timeline, switch between individual frames and trailing five-second means, or jump to the next keeper observation sequence. The camera plot always shows one sampled frame. It starts near 125 s, inside the reviewed pilot. Shape, centroids and spread are **perspective-dependent image-space measurements**.
+
+From the project root in the existing Mac environment, run the following to resume missing stages or verify a completed report.
+
+```bash
+bash scripts/run_extended.sh
+open outputs/extended-shape/dashboard.html
+```
+
+This uses the existing encoder environment, OSNet weights, pilot embeddings, fixed team model, cached extended detections, goalkeeper features, goal views, original recording and ten-frame package. It creates no video. For a new report from completed caches, choose a fresh directory with `.venv/bin/python scripts/extended_shape.py --output-dir outputs/extended-shape-review`. See the [data definitions](docs/ARCHITECTURE.md#full-recording-analysis) and [validation results](docs/PROGRESS_TRACKER.md#december-27--full-recording-analysis). Continuous tracking preserved four of five labeled keeper roles and teams.
+
 ## Visible team shape
 
 The first analytics module covers 120–145 s of the extended recording. View the keeper-aware video with `open outputs/team-shape-keepers-25s/visible_shape.mp4`. Blue and red are the baseline team clusters. Solid dots contribute to the centroid and convex hull. Hollow rings show excluded player observations. Gray means unknown team. The timeline counts assigned observations including uncertain assignments.

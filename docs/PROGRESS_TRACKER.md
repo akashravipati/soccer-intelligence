@@ -2,6 +2,12 @@
 
 Last updated 2026-12-27.
 
+## December 27 — full recording analysis
+
+Owner visually approved `eba5428` as the provisional keeper baseline. Completed the [offline dashboard](../README.md#full-recording-dashboard) for 317.06 s, 3,538 samples at 11.1588 FPS. Reused 5,302 embeddings, filled 57,353 on MPS (215 s) and ran continuous D-p10-a80 (84 s). Tracked 56,471/62,655 human detections. Of 51,917 outfield observations, 44,364 had teams (85.45%), 15,935 of those were uncertain (35.92%) and 28,429 contributed to shape (54.76%). Keeper estimates assigned 1,059 to Team 1 and 296 to Team 2, with 232 unknown.
+
+Checked all frames, 7,076 team rows, 3,538 trailing windows, aggregate means and dashboard controls. All 28 targeted Python tests passed. Ten-frame check on continuous D yielded 164/171 correct roles, 136/136 correct assigned teams among 153 known and 4/5 correct keeper roles with teams. At 214.99 s, a longer fragment failed the unchanged position gate. The earlier mixed-tracker result was 5/5. No new tuning, video or calibration.
+
 ## December 27 — goalkeeper roles and defending teams
 
 Completed the keeper-specific offline pass. Preserved both prior shape runs, including the unfinished context version. Reused the 317 s detection and role caches, the 106 cached template matches, existing team votes and local tracks. No training, association, persistent identity work or pitch mapping. The original proposal required repeated goal views, which were insufficient for four of the five labeled keepers. [The revised method](ARCHITECTURE.md#goalkeeper-evidence) also checks kit similarity and sustained position relative to visible outfield players.

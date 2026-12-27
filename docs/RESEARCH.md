@@ -2,6 +2,10 @@
 
 Reviewed 2026-12-23. **Verified** means a published primary source was inspected, or a command was executed locally. It does not imply a successful download or inference. **Proposed** means a design or experiment requiring validation. Links were accessible through web research; gated files and downloads were not accessed.
 
+## Continuous tracking and keeper evidence — 2026-12-27
+
+The owner approved the keeper pilot visually. On the same ten-frame development reference, replacing the mixed tracker histories with continuous D changed the result at sampled frame 2399. Track 967 had 194 color cues across 214 observations. Six nearby goal samples had median positional deviation 0.538 apparent goal widths, above the existing 0.5 limit. The result was outfield with unknown team. This sensitivity to fragment extent limits transfer of pilot scores. [Full results](PROGRESS_TRACKER.md#december-27--full-recording-analysis).
+
 ## Goalkeeper evidence on the extended recording — 2026-12-27
 
 The earlier color-based refinement produced six false keeper assignments among matched known roles. The [keeper-specific comparison](PROGRESS_TRACKER.md#december-27--goalkeeper-roles-and-defending-teams) used existing local crops and caches. Visual review showed green and gray keepers, blue players and yellow officials with intermittent detector role errors. Repeated goal-relative position provided kit examples. Relative outfield depth helped when the goal was out of frame. Dark clothing can resemble the low-chroma gray kit. Camera orientation changes, crops, and sparse right-goal views limit transfer. The five labeled examples were inspected during development.
