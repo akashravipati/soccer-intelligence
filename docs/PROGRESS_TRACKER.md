@@ -2,6 +2,10 @@
 
 Last updated 2026-12-28.
 
+## December 28 — owner-reviewed pilot rerun
+
+Validated and stored corrected JSON under the ignored hybrid coverage cache. Reused all 58 reference fits. Revised gates accept 258/279 (92.47%), retaining all 248 prior matrices and mapped rows exactly. The ten newly accepted frames 1486–1495 are provisional because the removed 1492 corner still fails the earlier check (20.76 px). Comparable conservative coverage stays 88.89%. All thresholds passed on the revised label set; 18/19 gate frames pass, median/p95/max residual 3.13/13.58/17.66 px, maximum adjacent disagreement 1.999 nominal m. Verified regenerated playback at `outputs/hybrid-owner-reviewed-25s/playback.m4v` with provisional flags. See [session checkpoint](SESSION_CHECKPOINT.md) and local comparison report.
+
 ## December 28 — focused owner landmark review
 
 Inspected frames 1479 and 1492 using the existing 58 reference candidates and two full-resolution stills. Confirmed the 1479 corner reading is visibly offset. A source-only alternate point still failed the unchanged gates. Prepared and tested `outputs/hybrid-focused-review/editor.html` for owner corrections, with 4× detail and immutable parent-cache reuse on export. Awaiting reviewed JSON. Coverage remains 248/279 (88.89%). See [session checkpoint](SESSION_CHECKPOINT.md).

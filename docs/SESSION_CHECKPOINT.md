@@ -1,6 +1,23 @@
 # Session checkpoint — December 27, 2026
 
-## December 28 — focused landmark review (awaiting owner)
+## December 28 — owner-reviewed pilot rerun
+
+Located and validated the owner's export. Stored the exact JSON at `outputs/hybrid-coverage-cache/pitch-1479-1492-reviewed.json` (SHA-256 `2018f6cc50726bc94c820332f9e8aec590fcb46694d7694f26ab56413603b642`). Frame 1479's corner was corrected, and frame 1492's left_box reading was removed. All other 37 labeling frames and 20 fitting frames are identical to the parent, so the replay reused the 58 cached reference fits and existing flow/automatic caches without refitting.
+
+Owner-edited gates accepted 258/279 frames (92.47%, +10 or +3.58 percentage points over 248/279). Retained all 248 previous homographies and their mapped observation rows exactly. Mapped 3,441/3,680 rows, including 167 keeper rows. Of 19 held-out-from-fit gate frames, 18 pass. Accepted gate residual median/p95/max 3.13/13.58/17.66 px versus 3.12/13.14/17.66 px. Adjacent nominal-metre disagreement p95/max 1.147/1.999 versus 1.102/1.999. All thresholds unchanged. Frame 1479 still fails. All ten gains, frames 1486–1495, depend on the omitted 1492 corner. The prior approximate corner reading disagrees by 20.76 px on each of those propagated estimates. The 92.47% is conditional on the owner's revised evidence. Comparable conservative coverage remains 248/279 (88.89%) pending confirmation of the omitted feature and spatial alignment. No prior accepted frame regressed.
+
+The regenerated output is `outputs/hybrid-owner-reviewed-25s/`, including `playback.m4v` (the ten provisional frames explicitly flagged), original `review.mp4`, homographies, positions, marking previews, validation report and `comparison_to_88_89.json`. Rejected frames under the revised labels: 1474–1485, 1447, 1456, 1505, 1518, 1540, 1545, 1551, 1558, 1586 (21 total). Verified 279 frames at the retained sampling rate and unchanged thresholds. The conservative 248-frame baseline is preserved.
+
+Resume from the current cached results:
+
+```bash
+open outputs/hybrid-owner-reviewed-25s/playback.m4v
+outputs/pnl-env/bin/python scripts/validate_hybrid_coverage.py outputs/hybrid-owner-reviewed-25s --manual outputs/hybrid-coverage-cache/pitch-1479-1492-reviewed.json
+```
+
+If regeneration is needed, use a fresh output directory with `outputs/pnl-env/bin/python -u scripts/hybrid_pitch.py --coverage --manual outputs/hybrid-coverage-cache/pitch-1479-1492-reviewed.json --output-dir outputs/hybrid-owner-rerun`. The comparison report records provisional frames; the audited playback adds a visible warning over their original render. Next step: visually review the flagged interval, clarify whether the 1492 corner was deliberately omitted, and acquire separate named check evidence before adopting higher coverage for spacing analysis. Nominal 105 × 68 m dimensions remain unverified. No new models, training or full-recording calibration.
+
+## December 28 — focused landmark review (completed)
 
 Resumed cleanly from 0a01562. Inspected the two cached source frames and scored the 58 existing reference candidates only at 1479 and 1492. The strongest candidates still fail the named-feature gate, particularly the near penalty-area corner (11.70 px and 14.85 px respective errors). Full-resolution source stills confirm that the 1479 saved marker is below the painted corner. A source-only trial at approximately (243,479) in 1920 × 1074 coordinates still produced zero passing cached candidates. Frame 1492's corner appears close to the paint. Do not move markers to match model projections.
 
