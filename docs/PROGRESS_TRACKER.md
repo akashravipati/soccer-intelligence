@@ -2,6 +2,10 @@
 
 Last updated 2026-12-28.
 
+## December 28 — retrospective participant filtering
+
+Full cached evaluation: 340 newly estimated nonparticipants, including 136 previously displayed active observations and 204 already withheld unresolved. Excluded 93 assigned outfield rows from team analytics. No additional known reference people removed on the ten-frame sample (163 tracked known matches). Preserved approved roles, team labels and homographies; two sustained official histories and plausible active boundary observations protected. Five focused tests pass. Consolidated 3,538-frame review generated with reversible participant decisions and filtered analytics. See [checkpoint](SESSION_CHECKPOINT.md).
+
 ## December 28 — consolidated review and assistant evidence
 
 Owner approved temporal team classifier provisionally. Audited 36 eligible far-assistant frames (70–100 s), 180 bounded or cached alternative proposals; zero jointly supported by painted line evidence, so every original matrix and calibration status retained. Four focused tests passed. One consolidated full review generated and all 3,538 native playback frames verified; uses existing participant and temporal team caches, annotated source footage and synchronized pitch map. See [checkpoint](SESSION_CHECKPOINT.md).

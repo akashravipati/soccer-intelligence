@@ -1,5 +1,21 @@
 # Session checkpoint — December 27, 2026
 
+## December 28 — retrospective participant filtering
+
+Owner approved the consolidated review visually overall. `scripts/retrospective_participants.py` reuses the exact approved temporal teams, full participant rows, optical flow and final homographies. Complete same-ID evidence episodes support retrospective decisions, including short stationary gaps; split incompatible/large gaps, never join IDs. Positive sideline evidence combines sustained position, camera-compensated foot stationarity or along-line movement, appearance, prior withholding and separation from the active group. Distance is supporting evidence only. Provisional geometry has wider interior/outside margins, rejected coordinates supply no spatial evidence. Credible entry/exit and isolated interior sightings receive protective time buffers; sustained keeper/official history and possible active fragment continuations veto exclusion. Prior membership, reasons, roles, teams, raw rows and calibration are preserved.
+
+Full 56,471 observations: 340 newly estimated nonparticipants (136 previously active/map-visible, 204 already unresolved and withheld). Prior nonparticipant count 345→685, active 50,245→50,109; 93 assigned outfield rows removed from analytics. New visible exclusions: 96 persistent static technical-area, 34 sustained sideline-only movement, six stationary non-kit sideline. 106 were player-coded and 30 unknown-team goalkeeper-coded with no corroborated keeper identity; official markers and known keeper assignments unchanged. Six track histories account for the 136 removed markers, with a seventh reclassified only from unresolved. Two sustained official histories vetoed and two ambiguous active observations at ~68.6 s protected near isolated interior evidence. Existing ten-frame reference has 171 known matches, 163 tracked; zero additional labeled people excluded. Spot-checked all six visible removal histories (including equipment near practice goal at 155–164/245–265 s and black-clad coach at 168–180 s); no clear legitimate player exclusion identified in these samples. No new participant ground truth, so false exclusion rate unmeasured; ambiguous near-line players, including a possible warm-up track at ~43 s, remain visible. No verified substitution interval established by this run.
+
+Generated `outputs/retrospective-review/review.m4v` in the existing synchronized format. All 3,538 frames decoded at 11.159 FPS, five new tests passed; all 56,471 rows reconciled with original role/team/calibration, filtered frame/team/aggregate analytics and `summary.json` saved. `participants.csv` preserves prior membership and confidence plus retrospective reason. One native review video; previous baseline artifacts remain ignored. To rerun in a fresh directory:
+
+```bash
+outputs/pnl-env/bin/python -u scripts/retrospective_participants.py --output-dir outputs/retrospective-rerun
+avconvert --source outputs/retrospective-rerun/review.mp4 --preset PresetHighestQuality --output outputs/retrospective-rerun/review.m4v
+open outputs/retrospective-rerun/review.m4v
+```
+
+Next: owner review the updated consolidated video and spot-check remaining ambiguous sideline detections before more exclusion tuning.
+
 ## December 28 — consolidated review and assistant-referee calibration audit
 
 Owner visually approved `2d00bc7` temporal team classification as provisional baseline. Tested far-side assistant support on 70–100 s (all 36 eligible frames across the full recording). A candidate needs a yellow official with consistent local track history, primarily along-touchline motion, and an inside-line offset; central referees, rejected calibration, accepted maps and the frozen pilot are ineligible. The existing assistant subtype is only a coarse candidate. Compared bounded whole-homography far-line adjustments (near line anchored) and existing provisional alternatives against original-resolution paint. Assistant feet receive a soft band penalty, never a landmark equality. Existing 45%/10 px marking gate, local named/frozen status and 2 nominal-m continuity gate remain; shared far-line bins must improve and other markings must not regress. Candidate corrections require at least three contiguous supported samples.
