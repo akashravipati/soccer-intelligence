@@ -1,5 +1,23 @@
 # Session checkpoint — December 27, 2026
 
+## December 28 — participant filtering pilot (tested, full run pending)
+
+Owner visually approved the full pitch map overall. Actual full calibration: 273 accepted, 3,174 provisional, 91 rejected of 3,538 frames. Added `scripts/participant_filter.py`, reusing full pitch matrices/status, existing video, D-p10-a80 rows, team LAB evidence and role-color prototypes. Prior renderer omitted referees; intermittent referee→player labels appeared as team dots. The red-contaminated referee color prototype is excluded. Local fragment history bridges short yellow appearance lapses and retains reviewed keepers. Role/participation decisions are keyed by original detection row; no changes to raw caches, tracks or calibration. Pitch-boundary checks use bottom-center feet, with wider uncertainty margins for provisional calibration, temporal infield evidence to preserve restarts, and a grass patch/non-kit cue for stationary sideline exclusions. Unsupported membership is withheld separately. Assistant candidates use touchline history and are always outside team analytics. Rejected calibration never yields a marker.
+
+Tested 60–85, 120–145 and 250–275 s (836 frames, 13,710 observations). Final comparison in `outputs/participant-pilot-reviewed/`: 70 estimated nonparticipants (59 stationary sideline non-kit/non-grass, 11 persistently outside), 524 unresolved (399 sideline history, 55 possible official, 31 far boundary, 21 unavailable feet, 18 outside without infield evidence). Of 12,558 previous mapped observations, 55 estimated nonparticipants and 330 unresolved removed, and 332 previous team markers switched to official. 937 yellow official markers (109 assistant candidates); six outside-pitch active markers preserved. 10,358 assigned active outfield observations in filtered analytics. Verified all frames and row/count reconciliation, four focused tests passed, spot-checked comparisons at 78.86 and 259.26 s: warm-up/bench dots disappear and central referee is yellow. First trial missed the referee at 78.86 s during a transient appearance lapse; revised temporal rule recovered it. No participant ground truth, so exclusions and assistants remain heuristic; uncertain rows may include legitimate players. Full-run outputs and precision/recall are unverified. Image shape stays perspective-dependent; nominal geometry only on accepted frames, assumed pitch dimensions. Original dashboard remains historical.
+
+```bash
+# Open the comparison with a local player (MP4V) or convert in native Terminal.
+open outputs/participant-pilot-reviewed/comparison.mp4
+avconvert --source outputs/participant-pilot-reviewed/comparison.mp4 --preset PresetHighestQuality --output outputs/participant-pilot-reviewed/playback.m4v
+# Full run, after reviewing the pilot. No detector/model inference or calibration replay.
+outputs/pnl-env/bin/python -u scripts/participant_filter.py --full
+avconvert --source outputs/participant-full/review.mp4 --preset PresetHighestQuality --output outputs/participant-full/playback.m4v
+open outputs/participant-full/playback.m4v
+```
+
+A fresh `--output-dir outputs/<name>` permits repeat runs. `participants.csv` retains all selected tracked rows with evidence and membership/role reasons; `frames.csv`, `teams.csv`, `aggregate_teams.csv` are filtered analytics; `summary.json` records comparison counts. Full input caches remain under `outputs/full-pitch`, `outputs/extended-shape`, `outputs/role-refinement-extended`, `outputs/team-pilot-classification-25s`. Next: owner review across the three clips and run full filtering if acceptable. Native conversion inside the sandbox failed (AVFoundation preset/extension unavailable); MP4V comparison was decoded successfully at 11.159 FPS.
+
 ## December 28 — full-recording calibration prepared (local execution pending)
 
 Owner visually approved the current hybrid pilot as provisional baseline. Frozen calibration state is 248 accepted, 10 provisional and 21 rejected samples. Prepared `scripts/full_pitch.py` and `scripts/run_full_pitch.sh` for all 3,538 samples, reusing the full D-p10-a80 detection/tracking/team/keeper CSV (56,471 observations) and the reviewed pilot homographies. Full D rows are used consistently, including inside the pilot. No expensive full-recording stage was run in Codex.

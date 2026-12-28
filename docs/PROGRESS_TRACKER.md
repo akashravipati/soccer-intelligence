@@ -2,6 +2,10 @@
 
 Last updated 2026-12-28.
 
+## December 28 — participant filtering pilot
+
+Owner approved full-map positions visually. Full calibration has 273 accepted, 3,174 provisional and 91 rejected frames. Tested reversible participant filtering on three 25 s intervals (836 frames, 13,710 observations). 70 estimated nonparticipants, 524 unresolved; 385 previous map markers withheld and 332 switched to officials. 937 yellow official markers including 109 assistant candidates; six active outside-boundary observations retained. Filtered analytics exclude nonparticipants, officials and unresolved membership. Four focused tests and full comparison decode passed; sampled visual checks show improved bench/referee behavior. Owner review and full local run pending. See [checkpoint](SESSION_CHECKPOINT.md).
+
 ## December 28 — full-recording hybrid pipeline prepared
 
 Owner approved the pilot review as provisional baseline. Prepared resumable full pipeline using existing static-turf registration, optical flow, named marking and continuity gates, sparse existing PnL seeds, continuous D observations and frozen pilot states. Outputs distinguish accepted/provisional/rejected, report 30 s coverage and missing runs, and propose targeted annotation pairs. Preflight and five focused tests passed, plus 15 existing pitch tests (three skipped). Full processing deliberately pending owner Terminal execution via `bash scripts/run_full_pitch.sh`. See [checkpoint](SESSION_CHECKPOINT.md).
