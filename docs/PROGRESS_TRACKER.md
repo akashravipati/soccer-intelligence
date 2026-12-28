@@ -1,6 +1,10 @@
 # Progress tracker
 
-Last updated 2026-12-27.
+Last updated 2026-12-28.
+
+## December 28 — focused owner landmark review
+
+Inspected frames 1479 and 1492 using the existing 58 reference candidates and two full-resolution stills. Confirmed the 1479 corner reading is visibly offset. A source-only alternate point still failed the unchanged gates. Prepared and tested `outputs/hybrid-focused-review/editor.html` for owner corrections, with 4× detail and immutable parent-cache reuse on export. Awaiting reviewed JSON. Coverage remains 248/279 (88.89%). See [session checkpoint](SESSION_CHECKPOINT.md).
 
 ## December 27 — hybrid calibration coverage checkpoint
 

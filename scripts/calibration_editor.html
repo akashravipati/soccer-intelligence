@@ -4,30 +4,52 @@
 <title>Pitch reference editor</title>
 <style>
 body{font:16px system-ui;background:#eef2f3;color:#19313a;margin:0}main{max-width:1100px;margin:25px auto;padding:0 20px}h1{margin-bottom:4px}p{line-height:1.45;color:#415b65}.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:16px 0}button,select{font:inherit;padding:8px 12px;background:white;border:1px solid #aebfc5;border-radius:6px;cursor:pointer}canvas{width:100%;height:auto;display:block;cursor:crosshair;border-radius:8px;background:#203a3e}#save{background:#13685c;color:white}#status{font-weight:600}.key{color:#576b76;font-size:14px}
+
+#detail-panel[hidden],#fit-label[hidden]{display:none}.detail-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,380px);gap:16px;align-items:start}#detail{image-rendering:auto;border:1px solid #869da5}#detail-panel p{font-size:14px;margin:6px 0}#review-note{font-weight:600}.detail-layout canvas{cursor:crosshair}
+@media(max-width:850px){.detail-layout{grid-template-columns:1fr}}
 </style></head><body><main>
 <h1>Pitch reference editor</h1><p>Choose a frame and a named painted feature. Click along the center of the paint. For an intersection, corner or post base, use one point. Far means the opposite touchline, near means the camera side.</p>
-<div class="bar"><label>Frame <select id="frame"></select></label><label>Feature <select id="feature"></select></label><label><input id="fit" type="checkbox"> Use as reference</label><button id="undo">Undo point</button><button id="clear">Clear feature</button><button id="save">Download references</button><label>Load previous edit <input id="load" type="file" accept=".json"></label></div>
-<canvas id="view" width="960" height="537"></canvas><p id="status"></p><p class="key">Cyan = other readings · Yellow = selected feature · Fit frames establish references. Validation frames check the result. Keep clear markings on both sides of the image whenever visible. Priority frames are preselected for coverage improvement. Left/right box means the near penalty-area corner. Add far box corners and clearly visible touchlines when possible.</p>
+<div class="bar"><label>Frame <select id="frame"></select></label><label>Feature <select id="feature"></select></label><label id="fit-label"><input id="fit" type="checkbox"> Use as reference</label><button id="undo">Undo point</button><button id="clear">Clear feature</button><button id="save">Download references</button><label>Load previous edit <input id="load" type="file" accept=".json"></label></div>
+<p id="review-note" hidden>Two held-out frames. Review the near penalty-area corner first, then the actual front post bases, circle and near touchline. Click the overview to center the magnifier, then click the detail view to place a point. Clear a line feature before resampling its paint.</p><div id="layout"><canvas id="view" width="960" height="537"></canvas><aside id="detail-panel" hidden><strong>Full-resolution detail · 4×</strong><canvas id="detail" width="480" height="360"></canvas><p id="detail-location"></p><p>Click the detail view to add or replace the selected feature's point.</p></aside></div><p id="status"></p><p class="key">Cyan = other readings · Yellow = selected feature · Fit frames establish references. Validation frames check the result. Keep clear markings on both sides of the image whenever visible. Priority frames are preselected for coverage improvement. Left/right box means the near penalty-area corner. Add far box corners and clearly visible touchlines when possible.</p>
 <p>Save the downloaded JSON and pass it to the calibration runner with <code>--manual path/to/references.json</code> and a fresh <code>--output-dir</code>.</p></main>
 <script id="package" type="application/json">__PACKAGE__</script>
 <script>
 const data=JSON.parse(document.getElementById('package').textContent), $=id=>document.getElementById(id);
-const frames=Object.keys(data.labels).map(Number).sort((a,b)=>a-b);
+const frames=Object.keys(data.images).map(Number).sort((a,b)=>a-b);
+const originalLabels=structuredClone(data.labels), originalFit=[...data.fit];
 const names=['circle','halfway','far_cross','near_cross','left_arc','left_box','left_far_post','left_near_post','right_arc','right_box','right_far_post','right_near_post','far_touchline','near_touchline','left_goal_line','right_goal_line','left_far_box','right_far_box'];
 const pretty=n=>n.replaceAll('_',' ');
-$('frame').innerHTML=frames.map(i=>'<option value="'+i+'">'+i+' · '+(i/data.fps).toFixed(2)+' s · '+(data.priority?.includes(i)?'priority reference':data.fit.includes(i)?'fit':'validation')+'</option>').join('');
+$('frame').innerHTML=frames.map(i=>'<option value="'+i+'">'+i+' · '+(i/data.fps).toFixed(2)+' s · '+(data.priority?.includes(i)?(data.reviewOnly?'priority validation':'priority reference'):data.fit.includes(i)?'fit':'validation')+'</option>').join('');
 $('feature').innerHTML=names.map(n=>'<option value="'+n+'">'+pretty(n)+'</option>').join('');
-const view=$('view'), ctx=view.getContext('2d'); let picture=new Image();
+const view=$('view'), ctx=view.getContext('2d'), detail=$('detail'), dx=detail.getContext('2d');
+let picture=new Image(), center=[960,537];
+const review=data.reviewOnly===true;
+if(review){$('review-note').hidden=false;$('detail-panel').hidden=false;$('fit-label').hidden=true;$('layout').className='detail-layout';$('feature').value='left_box';}
+function zoomBounds(){return [Math.max(0,Math.min(1800,center[0]-60)),Math.max(0,Math.min(984,center[1]-45)),120,90]}
+function drawDetail(){
+ if(!review)return;
+ const [x,y,w,h]=zoomBounds();
+ dx.clearRect(0,0,480,360);dx.drawImage(picture,x,y,w,h,0,0,480,360);
+ for(const [name,points] of Object.entries(group()))for(const [px,py] of points){
+   dx.beginPath();dx.arc((px-x)*4,(py-y)*4,5,0,Math.PI*2);dx.strokeStyle=name===$('feature').value?'#ffe05c':'#53ffe0';dx.lineWidth=1.5;dx.stroke();
+ }
+ $('detail-location').textContent='Source pixels '+Math.round(center[0])+', '+Math.round(center[1]);
+}
+function centerSelected(){const points=group()[$('feature').value];if(points?.length)center=[...points[0]];}
+function addPoint(p){let key=$('feature').value,old=group()[key]||[];group()[key]=['circle','halfway','left_arc','right_arc','far_touchline','near_touchline','left_goal_line','right_goal_line'].includes(key)?[...old,p]:[p];draw();}
+
 function group(){return data.labels[$('frame').value]}
 function draw(){if(!picture.complete||!picture.naturalWidth)return;ctx.drawImage(picture,0,0,960,537);
  for(const [name,points] of Object.entries(group()))for(const [x,y] of points){ctx.beginPath();ctx.arc(x/2,y/2,4,0,Math.PI*2);ctx.strokeStyle=name===$('feature').value?'#ffe05c':'#53ffe0';ctx.lineWidth=2;ctx.stroke()}
+ if(review){const [x,y,w,h]=zoomBounds();ctx.strokeStyle='#ffffff';ctx.lineWidth=1;ctx.strokeRect(x/2,y/2,w/2,h/2);drawDetail();}
  $('status').textContent=pretty($('feature').value)+' · '+(group()[$('feature').value]||[]).length+' selected points';}
-function loadFrame(){$('fit').checked=data.fit.includes(Number($('frame').value));picture=new Image();picture.onload=draw;picture.src=data.images[$('frame').value]}
-$('fit').onchange=()=>{const i=Number($('frame').value);data.fit=data.fit.filter(f=>f!==i);if($('fit').checked)data.fit.push(i);$('status').textContent=$('fit').checked?'Marked as fit reference':'Marked as validation frame'};$('frame').onchange=loadFrame;$('feature').onchange=draw;
-view.onclick=e=>{let r=view.getBoundingClientRect(), key=$('feature').value,p=[(e.clientX-r.left)*1920/r.width,(e.clientY-r.top)*1074/r.height];let old=group()[key]||[];group()[key]=['circle','halfway','left_arc','right_arc','far_touchline','near_touchline','left_goal_line','right_goal_line'].includes(key)?[...old,p]:[p];draw()};
+function loadFrame(){$('fit').checked=data.fit.includes(Number($('frame').value));picture=new Image();picture.onload=()=>{if(review)centerSelected();draw()};picture.src=data.images[$('frame').value]}
+$('fit').onchange=()=>{const i=Number($('frame').value);data.fit=data.fit.filter(f=>f!==i);if($('fit').checked)data.fit.push(i);$('status').textContent=$('fit').checked?'Marked as fit reference':'Marked as validation frame'};$('frame').onchange=loadFrame;$('feature').onchange=()=>{if(review)centerSelected();draw()};
+view.onclick=e=>{let r=view.getBoundingClientRect(),p=[(e.clientX-r.left)*1920/r.width,(e.clientY-r.top)*1074/r.height];if(review){center=p;draw();}else addPoint(p);};
+detail.onclick=e=>{const r=detail.getBoundingClientRect(),[x,y,w,h]=zoomBounds();addPoint([x+(e.clientX-r.left)*w/r.width,y+(e.clientY-r.top)*h/r.height]);};
 $('undo').onclick=()=>{group()[$('feature').value]?.pop();draw()};
 $('clear').onclick=()=>{delete group()[$('feature').value];draw()};
-$('save').onclick=()=>{let labels={};for(const [i,g] of Object.entries(data.labels))labels[i]=Object.fromEntries(Object.entries(g).filter(([,p])=>p.length));const result={source_sha256:data.source_sha256,image_size:data.image_size,fit_frames:data.fit,labels};let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}));a.download='pitch-references.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
-$('load').onchange=async()=>{try{const obj=JSON.parse(await $('load').files[0].text());if(obj.source_sha256!==data.source_sha256||JSON.stringify(obj.image_size)!==JSON.stringify(data.image_size)||!frames.every(i=>obj.labels[i]))throw Error('Reference package mismatch');data.labels=obj.labels;if(obj.fit_frames)data.fit=obj.fit_frames;loadFrame()}catch(e){alert(e.message)}};
+$('save').onclick=()=>{let labels={};for(const [i,g] of Object.entries(data.labels))labels[i]=Object.fromEntries(Object.entries(g).filter(([,p])=>p.length));const result={source_sha256:data.source_sha256,image_size:data.image_size,fit_frames:data.fit,labels};if(review){result.parent_manual=data.parentManual;result.reference_sets=[];}let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}));a.download=review?'pitch-1479-1492-reviewed.json':'pitch-references.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$('load').onchange=async()=>{try{const obj=JSON.parse(await $('load').files[0].text());if(obj.source_sha256!==data.source_sha256||JSON.stringify(obj.image_size)!==JSON.stringify(data.image_size)||!frames.every(i=>obj.labels[i]))throw Error('Reference package mismatch');if(review){if(JSON.stringify(obj.fit_frames)!==JSON.stringify(originalFit)||!Object.keys(originalLabels).every(i=>frames.includes(Number(i))||JSON.stringify(obj.labels[i])===JSON.stringify(originalLabels[i])))throw Error('Only the two review frames may change');for(const i of frames)data.labels[i]=obj.labels[i];}else{data.labels=obj.labels;if(obj.fit_frames)data.fit=obj.fit_frames;}loadFrame()}catch(e){alert(e.message)}};
 if(data.priority?.length)$('frame').value=data.priority[0];loadFrame();
 </script></body></html>

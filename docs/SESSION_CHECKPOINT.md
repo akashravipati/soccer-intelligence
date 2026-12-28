@@ -1,5 +1,22 @@
 # Session checkpoint — December 27, 2026
 
+## December 28 — focused landmark review (awaiting owner)
+
+Resumed cleanly from 0a01562. Inspected the two cached source frames and scored the 58 existing reference candidates only at 1479 and 1492. The strongest candidates still fail the named-feature gate, particularly the near penalty-area corner (11.70 px and 14.85 px respective errors). Full-resolution source stills confirm that the 1479 saved marker is below the painted corner. A source-only trial at approximately (243,479) in 1920 × 1074 coordinates still produced zero passing cached candidates. Frame 1492's corner appears close to the paint. Do not move markers to match model projections.
+
+Created the focused editor at `outputs/hybrid-focused-review/editor.html` with only the two validation frames editable, full-resolution stills checked against existing previews, and a magnified placement view. Tested display in Firefox, zoom-to-source coordinate conversion and JSON export preserving the other 37 frames, original fit set and parent-cache linkage. The previous 248/279 review remains the latest validated result. No reference-fitting or calibration replay was run.
+
+**Owner step:** Open the focused editor. On frame 1479, the preselected left box marker is wrong; click the actual V-shaped near penalty-area corner in the detail view. Verify the front goalpost bases, halfway/circle and near touchline. On frame 1492, check the same visible features and change only inaccurate points. Click the overview to center the zoom and the detail to place a point. For a straight or curved line, clear the existing feature only if it needs resampling, then place multiple samples along the visible paint. Download `pitch-1479-1492-reviewed.json` and provide its location. Both frames remain validation frames.
+
+```bash
+open outputs/hybrid-focused-review/editor.html
+# After saving the edited JSON, run in a new output directory using the existing reference cache:
+outputs/pnl-env/bin/python -u scripts/hybrid_pitch.py --coverage --manual ~/Downloads/pitch-1479-1492-reviewed.json --output-dir outputs/hybrid-owner-reviewed-25s
+outputs/pnl-env/bin/python scripts/validate_hybrid_coverage.py outputs/hybrid-owner-reviewed-25s --manual ~/Downloads/pitch-1479-1492-reviewed.json
+```
+
+Rebuild if needed: `outputs/pnl-env/bin/python scripts/prepare_calibration_editor.py --manual outputs/hybrid-coverage-cache/all-checks-manual.json --priority 1479 1492 --review-only --output-dir outputs/hybrid-focused-review`. The downloaded package references the immutable parent and requests no new reference fits. If corrected checks still fail, investigate local model geometry with owner-approved fit readings and separate validation, retaining all thresholds.
+
 ## Current objective
 
 Improve the reviewed hybrid calibration from commit e882c35 on the existing 120–145 s pilot (sampled frames 1339–1617 inclusive, stride 3, 11.158771 FPS). The owner visually confirmed the 122/279 accepted baseline frames. Target at least 90% supported coverage while retaining the original marking thresholds and preserving spatial continuity. Keep the existing keeper-aware pilot detections, team labels and video sampling. No new models or full-recording calibration.
