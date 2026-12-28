@@ -2,6 +2,10 @@
 
 Last updated 2026-12-28.
 
+## December 28 — consolidated review and assistant evidence
+
+Owner approved temporal team classifier provisionally. Audited 36 eligible far-assistant frames (70–100 s), 180 bounded or cached alternative proposals; zero jointly supported by painted line evidence, so every original matrix and calibration status retained. Four focused tests passed. One consolidated full review generated and all 3,538 native playback frames verified; uses existing participant and temporal team caches, annotated source footage and synchronized pitch map. See [checkpoint](SESSION_CHECKPOINT.md).
+
 ## December 28 — bidirectional team classification
 
 Tested bounded local team evidence with frozen jersey profiles, role and participation decisions. Full cached outfield coverage 85.45%→92.62%; 1,155→132 adjacent assigned-to-unknown transitions; 1,201→161 temporary unknown sequences; zero direct adjacent team changes in both. Across-gap/abstention changes 8→29, unverified identities. Ten-frame 136/136→148/148 correct assigned (153 known), role 164/171, keeper joint 4/5, referee roles 12/18 unchanged. Pilot comparison 1,461→311 gray outfield markers on identical maps (836 frames); five new tests and four participant tests pass. Full participant dry-run reconciled, full video local execution pending. See [checkpoint](SESSION_CHECKPOINT.md).

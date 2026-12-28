@@ -1,5 +1,23 @@
 # Session checkpoint — December 27, 2026
 
+## December 28 — consolidated review and assistant-referee calibration audit
+
+Owner visually approved `2d00bc7` temporal team classification as provisional baseline. Tested far-side assistant support on 70–100 s (all 36 eligible frames across the full recording). A candidate needs a yellow official with consistent local track history, primarily along-touchline motion, and an inside-line offset; central referees, rejected calibration, accepted maps and the frozen pilot are ineligible. The existing assistant subtype is only a coarse candidate. Compared bounded whole-homography far-line adjustments (near line anchored) and existing provisional alternatives against original-resolution paint. Assistant feet receive a soft band penalty, never a landmark equality. Existing 45%/10 px marking gate, local named/frozen status and 2 nominal-m continuity gate remain; shared far-line bins must improve and other markings must not regress. Candidate corrections require at least three contiguous supported samples.
+
+**Result:** 180 proposals on 36 frames, zero corrections supported by painted far-line evidence. Original far-line paint proxy median 6.70 px (median across frames), best candidate per-frame median change +0.13 px overall; assistant median soft-band discrepancy 4.29 nominal m. All 180 failed the far-paint improvement gate, so other markings and all 3,538 original matrices/statuses remain exactly preserved (273 accepted, 3,174 provisional, 91 rejected). Visible assistant feet inside the nominal line at ~74–76 s may indicate ground-contact/role error or locally weak geometry; no independent surveyed ground truth. No forcing player positions. Four focused tests passed. Cache `outputs/assistant-calibration-cache/`, pilot report `pilot-summary.json`.
+
+Consolidated `scripts/final_review.py` reads approved temporal `outputs/temporal-teams-final/team_observations.csv`, full participant `outputs/participant-full/participants.csv`, existing full pitch video and matrices. Draws small ground-contact circles/squares/diamonds over the original left footage and matching tactical map on right, including gray unknown teams, omitting unresolved/nonparticipants; rejected maps remain empty with confidence warning. No individual IDs or inference. Full source caches remain unchanged.
+
+```bash
+# One native-playable full review, using existing evidence caches:
+bash scripts/run_final_review.sh
+open outputs/final-review/review.m4v
+# Re-run evidence-only audit if needed (no video):
+outputs/pnl-env/bin/python -u scripts/final_review.py --audit-only
+```
+
+Full render completed locally; all 3,538 MP4 and native playback frames verified at 11.159 FPS, with exact homography equality. Spot-checked accepted, provisional and rejected frames. Final review output `outputs/final-review/` contains one native playback file, calibration summary and homographies. Next: owner review the consolidated video; only pursue additional named touchline evidence if accurately painted features become observable. Do not use assistant feet alone to shift the map. Nominal 105 × 68 m dimensions remain unverified.
+
 ## December 28 — bidirectional temporal team classification (tested pilot)
 
 Added `scripts/temporal_teams.py` and five focused tests. Fixed K-means profiles and raw acceptance gates are unchanged. New estimates use nearby accepted jersey cues within each observed D fragment, split on >0.75 s gaps or frozen special roles. Two agreeing anchors establish a directional label; four opposite anchors over ≥0.35 s within 0.9 s permit a switch. Evidence expires after 1.5 s; agreement between directions bridges poor crops, conflicting directions or special-role evidence abstain. Team, role and participation evidence are separate ordinal fields. Raw and cumulative team labels, roles, positions and previous participant decisions are preserved. No identity linking, inference or calibration replay.
