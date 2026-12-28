@@ -1,5 +1,25 @@
 # Session checkpoint — December 27, 2026
 
+## December 28 — bidirectional temporal team classification (tested pilot)
+
+Added `scripts/temporal_teams.py` and five focused tests. Fixed K-means profiles and raw acceptance gates are unchanged. New estimates use nearby accepted jersey cues within each observed D fragment, split on >0.75 s gaps or frozen special roles. Two agreeing anchors establish a directional label; four opposite anchors over ≥0.35 s within 0.9 s permit a switch. Evidence expires after 1.5 s; agreement between directions bridges poor crops, conflicting directions or special-role evidence abstain. Team, role and participation evidence are separate ordinal fields. Raw and cumulative team labels, roles, positions and previous participant decisions are preserved. No identity linking, inference or calibration replay.
+
+Full cached classification (51,917 outfield observations): assigned 44,364→48,083 (85.45%→92.62%); unknown 7,553→3,834; adjacent assigned→unknown 1,155→132; temporary unknown sequences 1,201→161; direct adjacent team changes 0→0. Successive assigned changes across gaps/abstentions rose 8→29 (61 prior assigned observations change team, 616 become unknown, 4,335 unknowns assigned). Their correctness is unverified outside the development reference. Frozen ten-frame matching reproduced 136/136 assigned correct of 153 known teams; revised 148/148 correct, gaining 14 correct assignments and abstaining on two previously correct rows. Roles remain 164/171, keeper joint 4/5, referee roles 12/18. One reference referee already has a team assignment and remains so. No population accuracy estimate from this small sample.
+
+Final comparison `outputs/temporal-teams-final/` covers the same 60–85, 120–145 and 250–275 s clips, 836 frames. 1,461→311 gray outfield markers, identical 12,797 total markers, 249 keepers and 937 officials. Spot check 122.77 s resolves all eight previously gray dots. All 13,710 pilot role/membership/position rows and 56,471 full team decisions reconciled. Five new and four participant tests pass. Full cached participant dry-run (no full render): 4,891→1,423 gray markers, 43,591→47,194 assigned active outfield observations, 3,538 frames and 7,076 team rows reconciled. Full existing participant results reused where available; pilot holds the exact reviewed pilot decisions. Full rendering pending owner execution.
+
+```bash
+open outputs/temporal-teams-final/playback.m4v
+# Full run from project root; existing full participant CSV reused automatically.
+outputs/pnl-env/bin/python -u scripts/temporal_teams.py --full
+avconvert --source outputs/temporal-teams-full/review.mp4 --preset PresetHighestQuality --output outputs/temporal-teams-full/playback.m4v
+open outputs/temporal-teams-full/playback.m4v
+# Fresh pilot rerun if needed:
+outputs/pnl-env/bin/python -u scripts/temporal_teams.py --output-dir outputs/temporal-teams-rerun
+```
+
+Outputs: `team_observations.csv` (all full tracked observations and original/current labels, direction-specific evidence ages), `participants.csv` (rendered interval decisions and three distinct confidence fields), filtered `frames.csv`/`teams.csv`, `summary.json` and verified video. Pilot-only participation outside its intervals is explicitly unevaluated in the full team CSV. Geometry uses high team confidence and existing role/clipping gates; nominal geometry still requires accepted calibration, image geometry perspective-dependent. Next: owner compare the pilot, then run full and visually audit residual across-gap changes; no extra annotation required now.
+
 ## December 28 — participant filtering pilot (tested, full run pending)
 
 Owner visually approved the full pitch map overall. Actual full calibration: 273 accepted, 3,174 provisional, 91 rejected of 3,538 frames. Added `scripts/participant_filter.py`, reusing full pitch matrices/status, existing video, D-p10-a80 rows, team LAB evidence and role-color prototypes. Prior renderer omitted referees; intermittent referee→player labels appeared as team dots. The red-contaminated referee color prototype is excluded. Local fragment history bridges short yellow appearance lapses and retains reviewed keepers. Role/participation decisions are keyed by original detection row; no changes to raw caches, tracks or calibration. Pitch-boundary checks use bottom-center feet, with wider uncertainty margins for provisional calibration, temporal infield evidence to preserve restarts, and a grass patch/non-kit cue for stationary sideline exclusions. Unsupported membership is withheld separately. Assistant candidates use touchline history and are always outside team analytics. Rejected calibration never yields a marker.
