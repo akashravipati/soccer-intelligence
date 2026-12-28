@@ -24,6 +24,8 @@ dist/
 /logs/
 # Private annotation exports if saved outside outputs/
 soccer-person-reference*.json
+pitch-full-references*.json
+pitch-1479-1492-reviewed*.json
 reference-[0-9]*-[0-9]*.json
 /reference.json
 /person-evaluation-*

@@ -2,6 +2,10 @@
 
 Last updated 2026-12-28.
 
+## December 28 — full-recording hybrid pipeline prepared
+
+Owner approved the pilot review as provisional baseline. Prepared resumable full pipeline using existing static-turf registration, optical flow, named marking and continuity gates, sparse existing PnL seeds, continuous D observations and frozen pilot states. Outputs distinguish accepted/provisional/rejected, report 30 s coverage and missing runs, and propose targeted annotation pairs. Preflight and five focused tests passed, plus 15 existing pitch tests (three skipped). Full processing deliberately pending owner Terminal execution via `bash scripts/run_full_pitch.sh`. See [checkpoint](SESSION_CHECKPOINT.md).
+
 ## December 28 — owner-reviewed pilot rerun
 
 Validated and stored corrected JSON under the ignored hybrid coverage cache. Reused all 58 reference fits. Revised gates accept 258/279 (92.47%), retaining all 248 prior matrices and mapped rows exactly. The ten newly accepted frames 1486–1495 are provisional because the removed 1492 corner still fails the earlier check (20.76 px). Comparable conservative coverage stays 88.89%. All thresholds passed on the revised label set; 18/19 gate frames pass, median/p95/max residual 3.13/13.58/17.66 px, maximum adjacent disagreement 1.999 nominal m. Verified regenerated playback at `outputs/hybrid-owner-reviewed-25s/playback.m4v` with provisional flags. See [session checkpoint](SESSION_CHECKPOINT.md) and local comparison report.

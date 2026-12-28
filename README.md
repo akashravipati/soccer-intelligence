@@ -2,6 +2,10 @@
 
 A local-first soccer video intelligence project by a Purdue undergraduate studying Data Science and Applied Statistics, drawing on semi-professional refereeing experience.
 
+## Full-recording tactical calibration
+
+Run `bash scripts/run_full_pitch.sh` in native Terminal (existing caches and PnL environment required). The resumable pipeline produces `outputs/full-pitch/playback.m4v`, a frame-status/position report, 30-second coverage summaries and a targeted manual editor when needed. Geometry outside independently checked intervals is provisional or rejected. See [checkpoint](docs/SESSION_CHECKPOINT.md) for the refinement command and current validation status.
+
 ## Hybrid tactical pitch pilot
 
 Open the synchronized 120–145 s review with `open outputs/hybrid-pitch-review-25s/playback.m4v`. The original footage and estimated pitch positions share a single video timeline with native playback, pause and seeking. Calibration failures withhold the dots. Dimensions are nominal 105 × 68 m.

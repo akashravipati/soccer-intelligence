@@ -210,7 +210,7 @@ class Coverage:
                            candidate_names=[c[0] for c in accepted],
                            automatic=any(c[0] in self.automatic for c in accepted))
 
-    def plan(self):
+    def plan(self, frames=FRAMES, fixed=()):
         """Maximize supported frames while rejecting discontinuous adjacent projections."""
         # Withholding a frame is always available. Every accepted-to-accepted
         # transition must agree with the optical-flow prediction within 2 m.
@@ -218,25 +218,27 @@ class Coverage:
         back={}
         old_options=[None]
         old_cost=np.array([0.])
-        for i in FRAMES:
+        for i in frames:
             current=self.options[i]+[None]
             costs=np.full(len(current),np.inf)
             previous=np.zeros(len(current),int)
-            if i>START:
+            if i>frames.start:
                 motion=transfer(self.transforms,i,i-1)
                 prev_xy=np.stack([project(GRID,c[1]@motion) if c else np.full(GRID.shape,np.nan)
                                   for c in old_options])
             for j,c in enumerate(current):
                 if c is None:
                     k=int(np.argmin(old_cost))
-                    costs[j]=old_cost[k]+1000
+                    costs[j]=old_cost[k]+(1e9 if i in fixed else 1000)
                     previous[j]=k
                     continue
                 score=c[3][0]/9+.1*c[4]["paint_median_px"]/20
+                if c[0].startswith("provisional_"):
+                    score+=10
                 if c[0]!="reviewed_baseline" and self.baseline[i] is not None:
                     score+=1
                 transitions=old_cost.copy()
-                if i>START:
+                if i>frames.start:
                     xy=project(GRID,c[1])
                     keep=(np.abs(xy)<[52.5,34]).all(axis=1)
                     if keep.sum()<4:
@@ -251,13 +253,13 @@ class Coverage:
             back[i]=previous
             old_cost,old_options=costs,current
         j=int(np.argmin(old_cost))
-        for i in reversed(FRAMES):
+        for i in reversed(frames):
             options=self.options[i]
             c=options[j] if j<len(options) else None
             self.path[i]=c
             self.audit[i]["method"]=c[0] if c else "withheld"
             j=back[i][j]
-        print("Continuity-aware accepted",sum(c is not None for c in self.path.values()),flush=True)
+        print("Continuity-aware accepted",sum(self.path[i] is not None for i in frames),flush=True)
 
     def result(self,i):
         selected=self.path[i]

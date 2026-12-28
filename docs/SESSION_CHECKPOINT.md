@@ -1,5 +1,27 @@
 # Session checkpoint — December 27, 2026
 
+## December 28 — full-recording calibration prepared (local execution pending)
+
+Owner visually approved the current hybrid pilot as provisional baseline. Frozen calibration state is 248 accepted, 10 provisional and 21 rejected samples. Prepared `scripts/full_pitch.py` and `scripts/run_full_pitch.sh` for all 3,538 samples, reusing the full D-p10-a80 detection/tracking/team/keeper CSV (56,471 observations) and the reviewed pilot homographies. Full D rows are used consistently, including inside the pilot. No expensive full-recording stage was run in Codex.
+
+**Run in native Terminal from the project:**
+
+```bash
+bash scripts/run_full_pitch.sh
+```
+
+The command uses existing PnL environment/checkpoints and cached inputs. Completed evidence, candidate and rendered 128-frame blocks are saved under `outputs/full-pitch-cache/` and reused on restart. The first run will create `outputs/full-pitch/playback.m4v`, `review.mp4`, frame status/positions/homographies, `summary.json`, `segments.csv` (30 s segments), and an annotation-priority report/editor when suggested frames exist. No measured full-recording coverage yet.
+
+Scaling policy: attempt direct static-turf SIFT registration at the existing 11-sample cadence to the 17 accepted named-check views. Require two distinct agreeing gallery registrations, bidirectional image residual and spatial-spread checks, then use short forward/backward motion chains and existing blend/continuity selection. Existing PnLCalib sparse inference is only an optional seed where direct relocalization fails (enabled in the Terminal script); it cannot establish mapping on its own. Outside the frozen pilot, acceptance requires a local named check within 30 samples, per-feature median <=9 px and maximum <=20 px, original paint support (>=45% within 10 px) and adjacent flow-compensated discrepancy <=2 nominal m. Otherwise supported geometry is provisional or withheld. Failed motion breaks the chain. Additional user manual checks must include multiple spatially separated visible features. The pipeline prioritizes up to six fit/check pairs for the largest unsupported stretches. These are suggestions, and the full coverage and registration reliability are unverified pending local run.
+
+If the first output includes `manual-editor.html`, open it, select/confirm visible paint features on the suggested fit and separate validation frames, and save the downloaded JSON under ignored outputs. Then use a fresh directory:
+
+```bash
+bash scripts/run_full_pitch.sh outputs/pitch-full-references.json outputs/full-pitch-refined
+```
+
+Verified preflight with existing inputs and optional PnL discovery flag, five targeted tests (frozen pilot replay, gate behavior, continuity at failed flow, coverage reports and annotation budget), 15 existing pitch tests passed/3 skipped, syntax checks. Source/stage cache keys and output hashes are checked; private full outputs remain ignored. Next step is the owner's local first run and review of the coverage/status report and annotation editor, followed by targeted manual validation where needed. Actual physical dimensions and independent full-recording spatial accuracy remain open.
+
 ## December 28 — owner-reviewed pilot rerun
 
 Located and validated the owner's export. Stored the exact JSON at `outputs/hybrid-coverage-cache/pitch-1479-1492-reviewed.json` (SHA-256 `2018f6cc50726bc94c820332f9e8aec590fcb46694d7694f26ab56413603b642`). Frame 1479's corner was corrected, and frame 1492's left_box reading was removed. All other 37 labeling frames and 20 fitting frames are identical to the parent, so the replay reused the 58 cached reference fits and existing flow/automatic caches without refitting.

@@ -19,15 +19,15 @@ const frames=Object.keys(data.images).map(Number).sort((a,b)=>a-b);
 const originalLabels=structuredClone(data.labels), originalFit=[...data.fit];
 const names=['circle','halfway','far_cross','near_cross','left_arc','left_box','left_far_post','left_near_post','right_arc','right_box','right_far_post','right_near_post','far_touchline','near_touchline','left_goal_line','right_goal_line','left_far_box','right_far_box'];
 const pretty=n=>n.replaceAll('_',' ');
-$('frame').innerHTML=frames.map(i=>'<option value="'+i+'">'+i+' · '+(i/data.fps).toFixed(2)+' s · '+(data.priority?.includes(i)?(data.reviewOnly?'priority validation':'priority reference'):data.fit.includes(i)?'fit':'validation')+'</option>').join('');
+$('frame').innerHTML=frames.map(i=>'<option value="'+i+'">'+i+' · '+(i/data.fps).toFixed(2)+' s · '+(data.priority?.includes(i)?(data.fit.includes(i)?'priority fit':'priority validation'):data.fit.includes(i)?'fit':'validation')+'</option>').join('');
 $('feature').innerHTML=names.map(n=>'<option value="'+n+'">'+pretty(n)+'</option>').join('');
 const view=$('view'), ctx=view.getContext('2d'), detail=$('detail'), dx=detail.getContext('2d');
 let picture=new Image(), center=[960,537];
-const review=data.reviewOnly===true;
-if(review){$('review-note').hidden=false;$('detail-panel').hidden=false;$('fit-label').hidden=true;$('layout').className='detail-layout';$('feature').value='left_box';}
+const review=data.reviewOnly===true, magnify=review||data.magnify===true;
+if(magnify){$('review-note').hidden=false;$('detail-panel').hidden=false;$('layout').className='detail-layout';$('feature').value='left_box';if(review)$('fit-label').hidden=true;else $('review-note').textContent='Suggested frames include separate fitting and validation roles. Select visible named features, click the overview to center the zoom, and click the detail to place a point. Leave unclear features empty.';}
 function zoomBounds(){return [Math.max(0,Math.min(1800,center[0]-60)),Math.max(0,Math.min(984,center[1]-45)),120,90]}
 function drawDetail(){
- if(!review)return;
+ if(!magnify)return;
  const [x,y,w,h]=zoomBounds();
  dx.clearRect(0,0,480,360);dx.drawImage(picture,x,y,w,h,0,0,480,360);
  for(const [name,points] of Object.entries(group()))for(const [px,py] of points){
@@ -41,15 +41,15 @@ function addPoint(p){let key=$('feature').value,old=group()[key]||[];group()[key
 function group(){return data.labels[$('frame').value]}
 function draw(){if(!picture.complete||!picture.naturalWidth)return;ctx.drawImage(picture,0,0,960,537);
  for(const [name,points] of Object.entries(group()))for(const [x,y] of points){ctx.beginPath();ctx.arc(x/2,y/2,4,0,Math.PI*2);ctx.strokeStyle=name===$('feature').value?'#ffe05c':'#53ffe0';ctx.lineWidth=2;ctx.stroke()}
- if(review){const [x,y,w,h]=zoomBounds();ctx.strokeStyle='#ffffff';ctx.lineWidth=1;ctx.strokeRect(x/2,y/2,w/2,h/2);drawDetail();}
+ if(magnify){const [x,y,w,h]=zoomBounds();ctx.strokeStyle='#ffffff';ctx.lineWidth=1;ctx.strokeRect(x/2,y/2,w/2,h/2);drawDetail();}
  $('status').textContent=pretty($('feature').value)+' · '+(group()[$('feature').value]||[]).length+' selected points';}
-function loadFrame(){$('fit').checked=data.fit.includes(Number($('frame').value));picture=new Image();picture.onload=()=>{if(review)centerSelected();draw()};picture.src=data.images[$('frame').value]}
-$('fit').onchange=()=>{const i=Number($('frame').value);data.fit=data.fit.filter(f=>f!==i);if($('fit').checked)data.fit.push(i);$('status').textContent=$('fit').checked?'Marked as fit reference':'Marked as validation frame'};$('frame').onchange=loadFrame;$('feature').onchange=()=>{if(review)centerSelected();draw()};
-view.onclick=e=>{let r=view.getBoundingClientRect(),p=[(e.clientX-r.left)*1920/r.width,(e.clientY-r.top)*1074/r.height];if(review){center=p;draw();}else addPoint(p);};
+function loadFrame(){$('fit').checked=data.fit.includes(Number($('frame').value));picture=new Image();picture.onload=()=>{if(magnify)centerSelected();draw()};picture.src=data.images[$('frame').value]}
+$('fit').onchange=()=>{const i=Number($('frame').value);data.fit=data.fit.filter(f=>f!==i);if($('fit').checked)data.fit.push(i);$('status').textContent=$('fit').checked?'Marked as fit reference':'Marked as validation frame'};$('frame').onchange=loadFrame;$('feature').onchange=()=>{if(magnify)centerSelected();draw()};
+view.onclick=e=>{let r=view.getBoundingClientRect(),p=[(e.clientX-r.left)*1920/r.width,(e.clientY-r.top)*1074/r.height];if(magnify){center=p;draw();}else addPoint(p);};
 detail.onclick=e=>{const r=detail.getBoundingClientRect(),[x,y,w,h]=zoomBounds();addPoint([x+(e.clientX-r.left)*w/r.width,y+(e.clientY-r.top)*h/r.height]);};
 $('undo').onclick=()=>{group()[$('feature').value]?.pop();draw()};
 $('clear').onclick=()=>{delete group()[$('feature').value];draw()};
-$('save').onclick=()=>{let labels={};for(const [i,g] of Object.entries(data.labels))labels[i]=Object.fromEntries(Object.entries(g).filter(([,p])=>p.length));const result={source_sha256:data.source_sha256,image_size:data.image_size,fit_frames:data.fit,labels};if(review){result.parent_manual=data.parentManual;result.reference_sets=[];}let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}));a.download=review?'pitch-1479-1492-reviewed.json':'pitch-references.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$('save').onclick=()=>{let labels={};for(const [i,g] of Object.entries(data.labels))labels[i]=Object.fromEntries(Object.entries(g).filter(([,p])=>p.length));const result={source_sha256:data.source_sha256,image_size:data.image_size,fit_frames:data.fit,labels};if(review){result.parent_manual=data.parentManual;result.reference_sets=[];}let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}));a.download=review?'pitch-1479-1492-reviewed.json':(data.downloadName||'pitch-references.json');a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 $('load').onchange=async()=>{try{const obj=JSON.parse(await $('load').files[0].text());if(obj.source_sha256!==data.source_sha256||JSON.stringify(obj.image_size)!==JSON.stringify(data.image_size)||!frames.every(i=>obj.labels[i]))throw Error('Reference package mismatch');if(review){if(JSON.stringify(obj.fit_frames)!==JSON.stringify(originalFit)||!Object.keys(originalLabels).every(i=>frames.includes(Number(i))||JSON.stringify(obj.labels[i])===JSON.stringify(originalLabels[i])))throw Error('Only the two review frames may change');for(const i of frames)data.labels[i]=obj.labels[i];}else{data.labels=obj.labels;if(obj.fit_frames)data.fit=obj.fit_frames;}loadFrame()}catch(e){alert(e.message)}};
 if(data.priority?.length)$('frame').value=data.priority[0];loadFrame();
 </script></body></html>

@@ -8,6 +8,10 @@ Status: Phase 1 detection path verified on the target Mac. Phase 2 cached-detect
 
 `prepare_calibration_editor.py` packages cached previews and named readings for manual refinement. The composite renderer uses the existing reviewed 25-second keeper and outfield rows, excludes clipped or out-of-field positions, and writes a single synchronized video. Output coordinates are centered on the nominal pitch in metres, positive X right and positive Y toward the near side.
 
+### Full-recording calibration extension
+
+`full_pitch.py` preserves frozen pilot calibration states, uses continuous D observations and caches motion, sparse repeated-view registration, candidate selection and video blocks. It tests local references from accepted named-check views using static turf correspondences, with two-view agreement, bounded motion propagation and the existing named/paint/continuity gates. Geometry without a local held-out marking check is provisional. Sparse PnLCalib estimates supply only optional fitting seeds. Full-recording manual references are separate from the frozen pilot; the editor prioritizes fit/check pairs in unsupported intervals. Full-recording evaluation is pending native execution.
+
 ## Full recording analysis
 
 `scripts/run_extended.sh` reuses the stride-three detector cache, fills missing FP32 SoccerNet OSNet embeddings from the same model on MPS and runs one continuous D-p10-a80 pass. Each stage has its own output. `extended_observations.py` validates replay linkage and caches jersey quality and LAB evidence without images. It applies the pilot centers, distance limits and conservative voting to the new D tracks. All raw decisions must agree with the cached raw teams. Only the per-detection keeper color evidence is reused from the earlier mixed-tracker pass. Defending ends and role decisions are recalculated with the reviewed rules on continuous D observations.

@@ -12,6 +12,10 @@ The 120–145 s image-space team shape pilot is complete. Review visible counts,
 
 Owner approved a 25-second hybrid calibration investigation. Reference fits and synchronized playback are implemented. Manual review and additional landmark corrections are the current gate for reliable real-world spacing.
 
+## Full-recording tactical calibration — execution gate
+
+Prepared local resumable discovery and gated calibration. Next run the native command, review coverage by segment, then annotate prioritized gaps and validate newly supported intervals before physical-spacing analytics.
+
 ## Full recording milestone — complete
 
 Following visual approval, use `eba5428` as the provisional keeper baseline. The full recording now uses continuous D-p10-a80, fixed outfield voting and a local dashboard. Longer observation histories changed one of five labeled keeper decisions. Review the [full-run evidence](PROGRESS_TRACKER.md#december-27--full-recording-analysis) before generalizing to other footage.

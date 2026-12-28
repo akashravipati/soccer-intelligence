@@ -2,6 +2,10 @@
 
 Reviewed 2026-12-23. **Verified** means a published primary source was inspected, or a command was executed locally. It does not imply a successful download or inference. **Proposed** means a design or experiment requiring validation. Links were accessible through web research; gated files and downloads were not accessed.
 
+## Full-recording repeated-view proposal — 2026-12-28
+
+Test repeated-view direct static-turf registration to reviewed manual-check frames with bounded flow propagation and two-view agreement, reusing the existing SIFT and hybrid methods. This may reduce repeated annotation across camera pans. Direct registration is provisional without a local independent named check. Full-scale empirical performance is pending.
+
 ## Hybrid manual reference fit — 2026-12-27
 
 Manual point and curve constraints propagated with cached optical flow improved coverage relative to the previous dense PnLCalib run, with different acceptance gates (122/279 versus 94/279). Held-out named checks reject large semantic and extrapolation errors, but the near touchline at frame 1532 demonstrates residual model or dimension uncertainty. Frame-specific corrections and venue dimensions remain necessary for physical spacing approval.
