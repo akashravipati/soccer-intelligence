@@ -8,15 +8,14 @@ Tested 60–85, 120–145 and 250–275 s (836 frames, 13,710 observations). Fin
 
 ```bash
 # Open the comparison with a local player (MP4V) or convert in native Terminal.
-open outputs/participant-pilot-reviewed/comparison.mp4
-avconvert --source outputs/participant-pilot-reviewed/comparison.mp4 --preset PresetHighestQuality --output outputs/participant-pilot-reviewed/playback.m4v
+open outputs/participant-pilot-reviewed/playback.m4v
 # Full run, after reviewing the pilot. No detector/model inference or calibration replay.
 outputs/pnl-env/bin/python -u scripts/participant_filter.py --full
 avconvert --source outputs/participant-full/review.mp4 --preset PresetHighestQuality --output outputs/participant-full/playback.m4v
 open outputs/participant-full/playback.m4v
 ```
 
-A fresh `--output-dir outputs/<name>` permits repeat runs. `participants.csv` retains all selected tracked rows with evidence and membership/role reasons; `frames.csv`, `teams.csv`, `aggregate_teams.csv` are filtered analytics; `summary.json` records comparison counts. Full input caches remain under `outputs/full-pitch`, `outputs/extended-shape`, `outputs/role-refinement-extended`, `outputs/team-pilot-classification-25s`. Next: owner review across the three clips and run full filtering if acceptable. Native conversion inside the sandbox failed (AVFoundation preset/extension unavailable); MP4V comparison was decoded successfully at 11.159 FPS.
+A fresh `--output-dir outputs/<name>` permits repeat runs. `participants.csv` retains all selected tracked rows with evidence and membership/role reasons; `frames.csv`, `teams.csv`, `aggregate_teams.csv` are filtered analytics; `summary.json` records comparison counts. Full input caches remain under `outputs/full-pitch`, `outputs/extended-shape`, `outputs/role-refinement-extended`, `outputs/team-pilot-classification-25s`. Next: owner review across the three clips and run full filtering if acceptable. Native conversion succeeded outside the sandbox; all 836 playback frames verified at 11.159 FPS.
 
 ## December 28 — full-recording calibration prepared (local execution pending)
 
